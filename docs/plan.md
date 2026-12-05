@@ -71,7 +71,7 @@ docs/                        design.md, plan.md, BUILD-NOTES.md, benchmarks.md, 
 - Create: `.gitmodules` with `inference-llamacpp/third_party/llama.cpp`
 
 **Interfaces:**
-- Produces: the module list in the File map; `app` namespace `dev.akash.pocketmind` (owner may change); `minSdk = 28`, `compileSdk = targetSdk = 35`, `abiFilters += "arm64-v8a"`.
+- Produces: the module list in the File map; `app` namespace `com.akash.pocketmind` (matches Renewly's `com.akash.*`); `minSdk = 28`, `compileSdk = targetSdk = 35`, `abiFilters += "arm64-v8a"`.
 
 - [ ] **Step 1:** Install via Android Studio SDK Manager: NDK (Side by side, latest stable r27-series or newer) and CMake 3.22.1+. Record exact versions in `docs/BUILD-NOTES.md`. Install platform-tools so `adb` is on PATH.
 - [ ] **Step 2:** Device check. Run `adb shell cat /proc/cpuinfo | grep -m1 Features` and `adb shell getprop ro.soc.model`. Expected: `Features` includes `asimddp` and `fphp`. Paste the output into `BUILD-NOTES.md`. If `asimddp` is missing, set the CMake arch flag in Task 3 to `armv8-a` instead of `armv8.2-a+dotprod+fp16`.
@@ -459,7 +459,7 @@ fun interface PrefillCallback { fun onProgress(done: Int, total: Int) }
 
 - [ ] **Step 1:** Failing instrumented test: loading a GGUF truncated to half its size returns `ModelLoadException` with a readable message, no crash. Make it pass.
 - [ ] **Step 2:** Low-memory check: with the 1.5B model loaded, open several heavy apps, return; app either still answers or reloads the model with a "Loading model…" state. Fix what breaks. Note result.
-- [ ] **Step 3:** Process death: start a long answer, `adb shell am kill dev.akash.pocketmind` after backgrounding; reopen; the partial answer is shown as stopped. Fix what breaks.
+- [ ] **Step 3:** Process death: start a long answer, `adb shell am kill com.akash.pocketmind` after backgrounding; reopen; the partial answer is shown as stopped. Fix what breaks.
 - [ ] **Step 4:** Add "Report this answer" in the message menu: shows a confirm dialog, then `ACTION_SENDTO mailto:` with only the answer text (Play AI-content policy, design §9). Nothing sent automatically.
 - [ ] **Step 5:** Run `./gradlew testDebugUnitTest`, `./gradlew connectedDebugAndroidTest` (phone), `./gradlew lintDebug`. Expected: all green; fix real lint errors.
 - [ ] **Step 6:** README: what it is, privacy statement, architecture diagram (text), models + licences, how to build (NDK version, submodule init), benchmark table copied from `docs/benchmarks.md` with device and date. No numbers that are not in the committed CSV.
