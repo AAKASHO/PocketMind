@@ -149,7 +149,8 @@ interface InferenceEngine {
 }
 
 data class ChatRequest(val messages: List<ChatMessage>)   // system/user/assistant; template applied by engine
-data class SamplingParams(val temperature: Float, val topP: Float, val maxTokens: Int, val seed: Int? = null)
+data class SamplingParams(val temperature: Float, val topP: Float, val maxTokens: Int, val seed: Int? = null,
+                          val ignoreEos: Boolean = false)   // ignoreEos: benchmarks only
 
 sealed interface GenerationEvent {
     data class PrefillProgress(val done: Int, val total: Int) : GenerationEvent
@@ -168,7 +169,10 @@ interface EmbeddingEngine {
     suspend fun load(model: LocalModel, config: LoadConfig)
     suspend fun unload()
     suspend fun embed(texts: List<String>): List<FloatArray>   // L2-normalised
+    suspend fun embedQuery(text: String): FloatArray           // adds the model's query prefix, if any
 }
+
+class ModelLoadException(message: String) : Exception(message)  // thrown by load(); message shown to the user
 ```
 
 A `FakeInferenceEngine` and `FakeEmbeddingEngine` (in a `testFixtures` source set of `:inference-api`) emit scripted tokens/vectors, so ViewModels, the RAG pipeline and the stop button are testable without native code.

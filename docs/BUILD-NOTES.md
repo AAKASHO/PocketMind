@@ -26,3 +26,12 @@ Still open from Task 1 (needs the owner):
   and paste the output here. Looking for `asimddp` (dot product) and `fphp` (fp16). If `asimddp` is missing, Task 3 builds for plain `armv8-a`.
 
 Cloning after checkout: `git submodule update --init --depth 1`.
+
+## 2026-12-06 — Task 2: inference API, fakes, UTF-8 decoder
+
+Done:
+- `inference-api` (plain Kotlin): `InferenceEngine`, `EmbeddingEngine`, and the types from design §5.1 in `Types.kt`. Added during planning and now in code (and in design §5.1): `SamplingParams.ignoreEos`, `EmbeddingEngine.embedQuery`, `ModelLoadException`.
+- `Utf8StreamDecoder`: holds incomplete UTF-8 bytes between tokens so emoji and Devanagari never come out garbled; leftover bytes become U+FFFD on `flush()`.
+- Test fixtures (`java-test-fixtures`, `src/testFixtures`): `FakeInferenceEngine` (scripted tokens, optional per-token delay, counts `generateCalls`, keeps `lastRequest`, ~4 chars per token) and `FakeEmbeddingEngine` (scripted or hash-seeded normalised vectors). Other modules use them with `testImplementation(testFixtures(project(":inference-api")))`.
+- Coroutines is now an `api` dependency of `inference-api` because `Flow`/`StateFlow` are in its public interfaces.
+- Tests: `./gradlew :inference-api:test` — 11 tests, 0 failures. `assembleDebug` still green.
