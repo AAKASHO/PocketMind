@@ -35,3 +35,20 @@ Done:
 - Test fixtures (`java-test-fixtures`, `src/testFixtures`): `FakeInferenceEngine` (scripted tokens, optional per-token delay, counts `generateCalls`, keeps `lastRequest`, ~4 chars per token) and `FakeEmbeddingEngine` (scripted or hash-seeded normalised vectors). Other modules use them with `testImplementation(testFixtures(project(":inference-api")))`.
 - Coroutines is now an `api` dependency of `inference-api` because `Flow`/`StateFlow` are in its public interfaces.
 - Tests: `./gradlew :inference-api:test` — 11 tests, 0 failures. `assembleDebug` still green.
+
+## 2026-12-06 — Toolchain installed, phone checked (rest of Task 1)
+
+Toolchain (installed with `sdkmanager` from Google's official SDK repository):
+- Android SDK command-line tools 17093898 (macOS arm64) → `~/Library/Android/sdk/cmdline-tools/latest`
+- **NDK r29: `29.0.14206865`** — same major version as llama.cpp's own Android example (`examples/llama.android`, which pins 29.0.13113456).
+- **CMake `3.31.6`** — same version that example uses. llama.cpp needs CMake ≥ 3.14.
+- No new licence had to be accepted (the existing Android SDK licence covers these).
+
+Phone (read over adb):
+- Model `25028PC03I`, SoC `UMS9230E` (Unisoc T7250), Android 15, MemTotal 5,939,688 kB.
+- Cores: 2 × CPU part `0xd0a` (Cortex-A75) + 6 × `0xd05` (Cortex-A55).
+- Features: `fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm lrcpc dcpop asimddp`
+  - `asimddp` (dot product) ✔ and `fphp`/`asimdhp` (fp16) ✔ → Task 3 can target `armv8.2-a+dotprod+fp16`.
+  - No `i8mm`, no `sve`, so the Q4_0 repack path llama.cpp uses on this chip is the dot-product one.
+
+Note for Task 3: llama.cpp's Android example builds with `GGML_BACKEND_DL=ON` + `GGML_CPU_ALL_VARIANTS=ON`, which picks the best CPU variant at runtime. For a single known phone, one fixed `armv8.2-a+dotprod+fp16` build is simpler; consider the runtime-variant build later if the app targets other phones.
