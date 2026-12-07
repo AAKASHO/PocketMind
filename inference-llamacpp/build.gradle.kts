@@ -32,3 +32,18 @@ android {
         }
     }
 }
+
+// iOS: cinterop to llama.h (headers from the pinned submodule). Only when Xcode is available.
+if (providers.gradleProperty("pocketmind.ios").orNull == "true") {
+    kotlin {
+        targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>().configureEach {
+            compilations.getByName("main").cinterops.create("llama") {
+                definitionFile.set(project.file("src/nativeInterop/cinterop/llama.def"))
+                includeDirs(
+                    project.file("third_party/llama.cpp/include"),
+                    project.file("third_party/llama.cpp/ggml/include"),
+                )
+            }
+        }
+    }
+}

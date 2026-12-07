@@ -8,8 +8,9 @@
 ## Read first
 1. `docs/HANDOVER.md`: how we got here, decisions, current status, next step.
 2. `docs/design.md`: design v2 (Kotlin Multiplatform). Source of truth.
-3. `docs/plan.md`: **still the old Android-only 3-week plan; being rewritten** as a 5-week KMP plan (see HANDOVER).
-4. `docs/BUILD-NOTES.md`: toolchain, device facts, deviations, per-task log.
+3. `docs/plan.md`: the 5-week KMP plan (T1–T19). Status per task in `docs/BUILD-NOTES.md`.
+4. `docs/BUILD-NOTES.md`: toolchain, versions, device facts, deviations, per-task log.
+5. `docs/concepts.md`: study notes for the owner.
 
 ## Key decisions (settled)
 - **Kotlin Multiplatform + Compose Multiplatform UI** (owner's choice: iPhones are faster for this workload and iOS is the future paid target). Android stays first-class; Android first in each phase, then iOS.

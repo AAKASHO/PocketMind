@@ -15,27 +15,19 @@ The first sessions ran from the Renewly folder. This file carries that conversat
    - KMP handling of Android-only components was explained: deep links (parse in common, platform hands over URL; App Links vs Universal Links), WorkManager (iOS: BGTaskScheduler is opportunistic, URLSession background for downloads), services (no iOS equivalent; specific background modes only), broadcast receivers (NotificationCenter, NWPathMonitor, memory-warning notification; no BOOT_COMPLETED). Pattern: interface in common code, platform implementations, Koin binds them.
 8. **Design v2 (KMP)** written to `docs/design.md` (2026-12-07). Not yet committed at the time this file was created; committed together with this handover.
 
-## Current state of the repo
-- Code is still the **Android-only skeleton** from Tasks 1–2 (Android Gradle modules, Hilt app, Java test-fixtures fakes). It has **not been converted to KMP yet**; that is the first task of the new plan.
-- `docs/design.md`: v2, KMP. Read it fully.
-- `docs/plan.md`: **v1, Android-only, outdated.** Rewrite it.
-- `docs/BUILD-NOTES.md`: up to date through the toolchain install.
+## Current state of the repo (updated 2026-12-07, second session)
+- Converted to **KMP** (T1) and most of the plan is implemented in code; see `docs/BUILD-NOTES.md` (2026-12-07 entry) for versions, deviations and test list.
+- **Android:** builds (`assembleDebug`), llama.cpp compiled via NDK, all screens wired (Library, Ask, Models + first run, Benchmark, Settings). 72 unit tests green. Not yet run on the phone.
+- **iOS:** Kotlin code for every platform service, PDFKit, background downloads, picker, database and the cinterop llama backend is written; everything except the llama cinterop compiles without Xcode. Swift entry, Info.plist, privacy manifest, XcodeGen spec and the XCFramework script are in `iosApp/` and `scripts/`.
+- `docs/plan.md` is the 5-week KMP plan; `docs/concepts.md` written.
 
 ## Next steps (in order)
-1. **Rewrite `docs/plan.md` as a 5-week KMP plan** from design v2, using the superpowers writing-plans format (header, Global Constraints, Review Focus, tasks with Files / Interfaces / failing tests / commands / commit). Outline agreed in the first chat:
-   - **Week 1, KMP foundation + Android runtime:**
-     - T1: Convert to KMP. New version catalog (latest stable Kotlin, Compose Multiplatform, Room KMP ≥ 2.7, Koin, DataStore KMP), `androidApp` + `shared-app` + KMP modules per design §5, Koin instead of Hilt. iOS targets (`iosArm64`, `iosSimulatorArm64`) declared but guarded by a Gradle property until Xcode is installed (Kotlin/Native Apple targets need Xcode). `assembleDebug` green on Android.
-     - T2: Port `inference-api` to `commonMain`: pure-Kotlin `Utf8StreamDecoder` (same tests in `commonTest`), fakes moved to the `inference-testing` module.
-     - T3: Android JNI + CMake build (`AndroidLlamaBackend`), smoke test on the T7250 with Qwen2.5-0.5B Q4_0 pushed to `/data/local/tmp/pm/`.
-     - T4: Shared `LlamaInferenceEngine` over `LlamaBackend`: streaming, stop between batches/tokens, context-full, UTF-8; `commonTest` with `FakeLlamaBackend` + device tests.
-     - T5: Benchmark runner (common) + Android memory sampler; **week-1 gate**: measure 0.5B/1.5B × Q4_0/Q4_K_M × threads on the T7250, record in `docs/benchmarks.md`, pick Android defaults.
-   - **Week 2, iOS foundation (needs Xcode):** T6 `iosApp` Xcode project + `PocketMindKit` framework + Compose UI on the iPhone (free signing). T7 llama.cpp XCFramework + cinterop `IosLlamaBackend`, simulator (CPU) + iPhone (Metal). T8 iOS benchmark (phys_footprint, device info, thermal state), iOS gate for default model and GPU layers.
-   - **Week 3, shared data + downloads:** T9 Room KMP schema + FTS (verify `@Fts4` on iOS, fallback per design §3.4). T10 catalog + `ModelInstaller` + Android WorkManager downloader. T11 iOS background `NSURLSession` downloader. T12 embeddings (both backends) + chunker + vector index + RRF.
-   - **Week 4, RAG + screens:** T13 ingest (common pipeline, PdfBox / PDFKit, schedulers) + Library screen. T14 PromptBuilder + AskQuestionUseCase. T15 Chat screen. T16 Models screen, first run, Settings, file pickers.
-   - **Week 5, finish + harden:** T17 Benchmark screen + CSV share. T18 eval set on both phones + tuning. T19 hardening: memory warnings/jetsam, process death, corrupt GGUF, airplane mode, privacy manifest, network-isolation test, "Report this answer", lint, README.
-   - Keep the earlier plan's good parts: Review Focus items (stop during long prefill; split multi-byte tokens; interrupted downloads / server ignoring Range; no-relevant-content answers "I couldn't find this in your documents." without calling the LLM; document deleted while cited or indexing), exact test names/assertions style, "no invented numbers".
-2. **Write `docs/concepts.md`:** study notes for the owner, each concept with a 2-line explanation and the task where it is first used. Sections: on-device LLM basics (tokens, prefill vs decode, quantisation, KV cache, sampling, chat templates); RAG (embeddings, chunking, cosine, hybrid search/FTS/RRF, grounding, eval); native code (JNI, CMake, ABIs/CPU features, `.so`, cinterop, XCFramework, Metal); memory/performance (native vs heap, mmap, RSS/phys_footprint, benchmark method, LMK/jetsam, thermal); concurrency details (Flow cancellation, single-thread dispatchers, streaming UTF-8); KMP (source sets, expect/actual, targets, Compose Multiplatform, Koin, Room KMP, Kotlin/Native, Kotlin↔Swift); iOS mapped to Android (tables: language/tools, lifecycle, concurrency, data/files, background work, permissions/signing/release, performance); platform components in KMP (deep links, WorkManager vs BGTaskScheduler/URLSession, services, broadcast receivers); store policies (Play generative-AI + Data Safety; App Review + privacy labels + privacy manifest); React Native/Flutter at comparison level.
-3. Commit plan + concepts, then start **T1 (KMP conversion)** once the owner says go.
+1. **On the T7250 (owner connects the phone):** run `DatabaseDeviceTest` and `LlamaDeviceTest` (push models to `/data/local/tmp/pm/`), install the app, download models, run the Benchmark thread sweep (T5 gate), record in `docs/benchmarks.md`, set Android defaults.
+2. Manual pass of every screen on the phone; airplane-mode check; fix what shows up.
+3. Eval set (T18) on the phone; tune chunk size, k, threshold.
+4. **After Xcode is installed:** `scripts/build-ios-llama.sh`, `-Ppocketmind.ios=true` build, fix `IosLlamaBackend` compile errors if any, XcodeGen project, run on simulator then iPhone (T6–T8), iOS benchmark gate.
+
+(The earlier outline of the plan is kept in `docs/plan.md`.)
 
 ## Open items for the owner
 - **iPhone model** (sets iOS default model size).

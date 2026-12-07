@@ -52,3 +52,60 @@ Phone (read over adb):
   - No `i8mm`, no `sve`, so the Q4_0 repack path llama.cpp uses on this chip is the dot-product one.
 
 Note for Task 3: llama.cpp's Android example builds with `GGML_BACKEND_DL=ON` + `GGML_CPU_ALL_VARIANTS=ON`, which picks the best CPU variant at runtime. For a single known phone, one fixed `armv8.2-a+dotprod+fp16` build is simpler; consider the runtime-variant build later if the app targets other phones.
+
+## 2026-12-07 — Plan v2 and the KMP build (T1, T2, T3–T4 code, T9–T17 Android, iOS code)
+
+Plan: `docs/plan.md` rewritten as the 5-week KMP plan (T1–T19).
+
+### Versions (chosen 2026-12-07, latest stable that work together)
+| What | Version | Why not newer |
+|---|---|---|
+| Gradle | 8.13 | Already cached; AGP 8.13 minimum |
+| AGP | 8.13.2 | AGP 9.x changes how `com.android.library` + KMP works; design §5 keeps the classic plugin for the CMake build |
+| Kotlin | 2.4.21 | 2.5.0 is out; 2.4.21 was cached and works |
+| KSP | 2.3.12 | KSP2, independent of Kotlin version |
+| Compose Multiplatform | 1.11.1 (androidx compose 1.11.x) | CMP 1.12 needs AGP 9.1 and compileSdk 37 |
+| Compose Material3 (JetBrains) | 1.9.0 | |
+| JetBrains lifecycle (ViewModel KMP) | 2.10.0 | 2.11.0 needs AGP 9.1 |
+| AndroidX core-ktx | 1.17.0 | 1.19 needs AGP 9.1 |
+| Room KMP / sqlite-bundled | 2.8.4 / 2.6.2 | |
+| DataStore Preferences KMP | 1.2.1 | |
+| Koin | 4.2.2 | |
+| kotlinx-coroutines / kotlinx-io | 1.10.2 / 0.9.3 | |
+| WorkManager | 2.11.2 | |
+| PdfBox-Android | 2.0.27.0 | |
+| compileSdk / targetSdk / minSdk | 36 / 36 / 28 | |
+
+- New dependencies (all named by design): Koin, Room KMP + bundled SQLite, DataStore KMP, Compose Multiplatform, JetBrains lifecycle, kotlinx-io, PdfBox-Android, WorkManager. Hilt and navigation-compose removed (navigation is a simple tab state; no extra library).
+- `gradle.properties`: Gradle heap raised to `-Xmx1536m -XX:MaxMetaspaceSize=1g` (D8 dex merging ran out of Metaspace at 512 MB).
+- `pocketmind.ios=false` by default. With `-Ppocketmind.ios=true` Kotlin/Native **compiles** iOS code without Xcode (checked: platform, core-database incl. Room KSP, ingest, modelmanager, feature-library all compile for `iosSimulatorArm64`). **cinterop to `llama.h` and linking need the full Xcode app**, so `IosLlamaBackend` and everything that depends on it (shared-app iOS) are written but not yet compiled.
+- Lint: 0 errors, 31 warnings (newer versions, PdfBox's bouncycastle). AGP 8.13's lint reads Kotlin metadata up to 2.2, so it prints "incompatible version" messages for Kotlin 2.4 classes; the run still completes.
+
+### Structure
+- `build-logic/` convention plugins `pocketmind.kmp.library` and `pocketmind.kmp.compose`. Namespace = `com.akash.pocketmind.<module without dashes>`.
+- New modules: `shared-app`, `inference-testing` (fake engines + in-memory repositories), `platform`. `app` renamed `androidApp`.
+- Repository interfaces live in `core-model`; Room implementations in `core-database`. Features and RAG depend only on the interfaces.
+- `ModelSessions` (core-model) loads the active chat/search models on demand; implemented by `DefaultModelSessions` in shared-app.
+
+### Native (Android)
+- `inference-llamacpp/src/androidMain/cpp`: CMake adds the llama.cpp submodule (static, `GGML_OPENMP=OFF`, `GGML_NATIVE=OFF`, `GGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16`, tools/tests/server off) and `pocketmind_jni.cpp`.
+- llama.cpp b13013 marks `llama_batch_get_one` / `llama_decode` deprecated; the bridge uses the new `llama_batch_ext_*` + `llama_process(…DECODE…)` API (same as llama.cpp's own Android example). `use_mmap` was replaced by `load_mode = LLAMA_LOAD_MODE_MMAP`.
+- Text crosses JNI as UTF-8 byte arrays (Java's modified UTF-8 would break emoji).
+- 16 KB page alignment linker flag set for Android 15+.
+- `assembleDebug` packages `lib/arm64-v8a/libpocketmind.so` (debug, unstripped ≈ 52 MB).
+
+### Deviations from the design (small)
+- `documents.indexedChunks` added (drives "Indexing x/y"); `models.errorMessage` added.
+- FTS ranking: FTS4 has no `bm25()`; keyword hits are ordered by `length(offsets(...))` (more matches first). Only used as one input to RRF.
+- `LlamaInferenceEngine.generate` uses a rendezvous buffer so the native loop never runs ahead of the collector (stop lands within one batch/token).
+- Default threads on Android = 4 and iOS GPU layers = 99 are **provisional** until the device gates (T5, T8).
+- iOS available memory: `os_proc_available_memory()` is not in Kotlin/Native's platform libs; `IosMemoryInfo.availableMb()` estimates 60% of RAM minus our footprint. Replace with a small Swift helper if measurements show it is off.
+- Model catalog values were copied from the Hugging Face API on 2026-12-07: `/api/models/<repo>` (`sha` = commit) and `/api/models/<repo>/tree/<commit>` (`size`, `lfs.oid` = SHA-256). Embedding model: `CompendiumLabs/bge-small-en-v1.5-gguf`, file `bge-small-en-v1.5-q8_0.gguf` (MIT).
+
+### Tests
+- 72 unit tests, all green (`./gradlew testDebugUnitTest`): UTF-8 decoder, fake engines, shared Llama engine with `FakeLlamaBackend` (stop mid-prefill, split emoji, context full, max tokens, ignore EOS, load failure), SHA-256, vector packing + FTS query, chunker, vector index vs naive, RRF, prompt budget, ask use case ("not found" without calling the LLM), downloader (206 resume, 200 restart, checksum mismatch, low space), ingest (dedupe, scanned PDF, delete during indexing, notes, cleaner), Chat ViewModel (stream+save, stop → Cancelled, status line, not found, deleted source, missing model), Library status strings, benchmark runner + CSV, model sessions, source rules (network only in :modelmanager, no java./android. in commonMain).
+- Written, not yet run (need the phone): `core-database` `DatabaseDeviceTest` (FTS match/rank, delete cascade, vector BLOB), `inference-llamacpp` `LlamaDeviceTest` (generate, stop mid-prefill latency, corrupt GGUF, embeddings).
+
+### Still open
+- **Device:** T3 smoke test, T5 week-1 gate (benchmarks → `docs/benchmarks.md`, pick defaults), Room/FTS device test, manual app run, T18 eval.
+- **Xcode:** T6–T8 (Xcode project via `iosApp/project.yml` + XcodeGen, `scripts/build-ios-llama.sh`, compile `IosLlamaBackend`, run on simulator/iPhone, iOS gate).

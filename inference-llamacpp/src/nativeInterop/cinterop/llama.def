@@ -1,0 +1,7 @@
+# Kotlin/Native bindings to llama.cpp's C API (design §5.3). The library itself comes from
+# llama.xcframework (scripts/build-ios-llama.sh), linked into the iOS app by Xcode.
+headers = llama.h
+headerFilter = llama.h ggml.h ggml-backend.h ggml-cpu.h ggml-opt.h
+package = com.akash.pocketmind.llama
+noStringConversion = llama_tokenize llama_token_to_piece llama_chat_apply_template
+nonStrictEnums = llama_process_type llama_load_mode llama_pooling_type ggml_log_level
