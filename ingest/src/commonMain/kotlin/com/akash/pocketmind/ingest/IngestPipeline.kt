@@ -123,6 +123,8 @@ class IngestPipeline(
             val embedder = sessions.embedder()
             val total = chunks.chunkCount(documentId)
             documents.updateStatus(documentId, DocumentStatus.INDEXING)
+            // Counted once; then each batch adds its size (no re-reading of remaining chunks).
+            var done = total - chunks.chunksWithoutVectors(documentId, embedder.modelId, Int.MAX_VALUE).size
             while (true) {
                 currentCoroutineContext().ensureActive()
                 if (documents.get(documentId) == null) return // deleted while indexing
@@ -130,8 +132,8 @@ class IngestPipeline(
                 if (batch.isEmpty()) break
                 val vectors = embedder.engine.embed(batch.map { it.text })
                 chunks.insertVectors(embedder.modelId, batch.map { it.id }.zip(vectors).toMap())
-                val remaining = chunks.chunksWithoutVectors(documentId, embedder.modelId, Int.MAX_VALUE).size
-                documents.updateProgress(documentId, total - remaining, total)
+                done += batch.size
+                documents.updateProgress(documentId, done, total)
             }
             documents.get(documentId)?.let {
                 documents.update(it.copy(status = DocumentStatus.READY, embeddingModelId = embedder.modelId,

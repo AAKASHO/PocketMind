@@ -58,7 +58,7 @@ val commonModule: Module = module {
     single { Retriever(get(), get()) }
 
     single { ModelInstaller(get(), get<AppPaths>().modelsDir) }
-    single { ModelManager(get(), get(), get(), get(), get<AppPaths>().modelsDir) }
+    single { ModelManager(get(), get(), get(), get(), get<AppPaths>().modelsDir, get<DeviceInfo>().describe().platform) }
     single<ModelSessions> {
         DefaultModelSessions(get(), get(), get(), get(), get(), get<DeviceInfo>().describe().platform)
     }

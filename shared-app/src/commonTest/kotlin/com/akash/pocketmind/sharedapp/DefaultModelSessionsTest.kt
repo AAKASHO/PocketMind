@@ -24,7 +24,7 @@ class DefaultModelSessionsTest {
     private var availableMb = 4000
     private val memory = object : MemoryInfo { override fun totalRamMb() = 6000; override fun availableMb() = availableMb }
     private val scheduler = object : ModelDownloadScheduler { override fun enqueue(modelId: String, wifiOnly: Boolean) = Unit; override fun cancel(modelId: String) = Unit }
-    private val manager = ModelManager(repo, settings, scheduler, memory, "/models")
+    private val manager = ModelManager(repo, settings, scheduler, memory, "/models", Platform.ANDROID)
     private val engine = FakeInferenceEngine(listOf("x"))
     private val sessions = DefaultModelSessions(manager, settings, engine, FakeEmbeddingEngine(4), memory, Platform.ANDROID)
 

@@ -4,6 +4,7 @@ import com.akash.pocketmind.coremodel.CatalogEntry
 import com.akash.pocketmind.coremodel.InstalledModel
 import com.akash.pocketmind.coremodel.ModelRepository
 import com.akash.pocketmind.coremodel.ModelState
+import com.akash.pocketmind.coremodel.Platform
 import com.akash.pocketmind.coremodel.SettingsRepository
 import com.akash.pocketmind.inferenceapi.ModelKind
 import com.akash.pocketmind.platform.FileOps
@@ -36,10 +37,11 @@ class ModelManager(
     private val scheduler: ModelDownloadScheduler,
     private val memory: MemoryInfo,
     private val modelsDir: String,
+    private val platform: Platform,
 ) {
     val items: Flow<List<ModelItem>> = combine(repository.observeAll(), settings.settings) { installed, s ->
         val byId = installed.associateBy { it.id }
-        val recommendedId = ModelCatalog.recommendedChatModel(memory.totalRamMb()).id
+        val recommendedId = ModelCatalog.recommendedChatModel(memory.totalRamMb(), platform).id
         ModelCatalog.entries.map { e ->
             val i = byId[e.id]
             ModelItem(
@@ -53,7 +55,7 @@ class ModelManager(
         }
     }
 
-    fun recommended(): CatalogEntry = ModelCatalog.recommendedChatModel(memory.totalRamMb())
+    fun recommended(): CatalogEntry = ModelCatalog.recommendedChatModel(memory.totalRamMb(), platform)
 
     /** Downloads a chat model, plus the search model with the first chat model (design §4.3). */
     suspend fun download(modelId: String) {

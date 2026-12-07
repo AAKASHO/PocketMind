@@ -2,6 +2,7 @@ package com.akash.pocketmind.modelmanager
 
 import com.akash.pocketmind.coremodel.CatalogEntry
 import com.akash.pocketmind.coremodel.ModelState
+import com.akash.pocketmind.coremodel.Platform
 import com.akash.pocketmind.inferenceapi.ModelKind
 import com.akash.pocketmind.inferencetesting.InMemoryModelRepository
 import com.akash.pocketmind.platform.FileOps
@@ -106,8 +107,11 @@ class ModelDownloaderTest {
 
     @Test
     fun recommendedModel_dependsOnRam() {
-        assertEquals("qwen2.5-0.5b-instruct-q4_0", ModelCatalog.recommendedChatModel(4_000).id)
-        assertEquals("qwen2.5-1.5b-instruct-q4_0", ModelCatalog.recommendedChatModel(5_800).id)
+        assertEquals("qwen2.5-0.5b-instruct-q4_0", ModelCatalog.recommendedChatModel(4_000, Platform.IOS).id)
+        assertEquals("qwen2.5-1.5b-instruct-q4_0", ModelCatalog.recommendedChatModel(5_800, Platform.IOS).id)
+        // T7250 (~5.8 GB): 0.5B until the benchmark gate says 1.5B is acceptable.
+        assertEquals("qwen2.5-0.5b-instruct-q4_0", ModelCatalog.recommendedChatModel(5_800, Platform.ANDROID).id)
+        assertEquals("qwen2.5-1.5b-instruct-q4_0", ModelCatalog.recommendedChatModel(12_000, Platform.ANDROID).id)
     }
 
     @Test

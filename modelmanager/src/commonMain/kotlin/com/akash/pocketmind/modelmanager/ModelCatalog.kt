@@ -1,6 +1,7 @@
 package com.akash.pocketmind.modelmanager
 
 import com.akash.pocketmind.coremodel.CatalogEntry
+import com.akash.pocketmind.coremodel.Platform
 import com.akash.pocketmind.inferenceapi.ModelKind
 
 /**
@@ -92,8 +93,16 @@ object ModelCatalog {
 
     fun queryPrefix(id: String): String = get(id)?.queryPrefix ?: ""
 
-    /** Biggest chat model this phone has RAM for; the 0.5B Q4_0 otherwise. */
-    fun recommendedChatModel(totalRamMb: Int): CatalogEntry =
-        chatModels.filter { it.quant == "Q4_0" && totalRamMb >= it.minRamMb }.maxByOrNull { it.sizeBytes }
+    /**
+     * iOS: the biggest Q4_0 model the RAM allows (Metal makes 1.5B comfortable).
+     * Android: 0.5B unless the phone has 8 GB+, because CPU prefill of 1.5B is slow on budget
+     * chips; revisit with the week-1 benchmark (design §3.3, plan T5).
+     */
+    fun recommendedChatModel(totalRamMb: Int, platform: Platform): CatalogEntry {
+        val effectiveRam = if (platform == Platform.ANDROID && totalRamMb < ANDROID_LARGE_MODEL_RAM_MB) minOf(totalRamMb, 5_000) else totalRamMb
+        return chatModels.filter { it.quant == "Q4_0" && effectiveRam >= it.minRamMb }.maxByOrNull { it.sizeBytes }
             ?: chatModels.first()
+    }
+
+    private const val ANDROID_LARGE_MODEL_RAM_MB = 8_000
 }
