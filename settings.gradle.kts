@@ -1,4 +1,5 @@
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google()
         mavenCentral()
@@ -14,16 +15,19 @@ dependencyResolutionManagement {
 }
 rootProject.name = "PocketMind"
 include(
-    ":app",
+    ":androidApp",
+    ":shared-app",
     ":core-common",
     ":core-model",
     ":core-database",
     ":core-designsystem",
     ":inference-api",
+    ":inference-testing",
     ":inference-llamacpp",
     ":rag",
     ":ingest",
     ":modelmanager",
+    ":platform",
     ":feature-library",
     ":feature-chat",
     ":feature-models",

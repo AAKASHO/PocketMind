@@ -1,0 +1,203 @@
+package com.akash.pocketmind.featurechat
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.akash.pocketmind.corecommon.AppClock
+import com.akash.pocketmind.coremodel.ChunkHit
+import com.akash.pocketmind.coremodel.Conversation
+import com.akash.pocketmind.coremodel.ConversationRepository
+import com.akash.pocketmind.coremodel.Document
+import com.akash.pocketmind.coremodel.DocumentRepository
+import com.akash.pocketmind.coremodel.DocumentStatus
+import com.akash.pocketmind.coremodel.Message
+import com.akash.pocketmind.coremodel.ModelSessions
+import com.akash.pocketmind.coremodel.SettingsRepository
+import com.akash.pocketmind.inferenceapi.FinishReason
+import com.akash.pocketmind.inferenceapi.GenerationStats
+import com.akash.pocketmind.inferenceapi.ModelLoadException
+import com.akash.pocketmind.inferenceapi.Role
+import com.akash.pocketmind.inferenceapi.SamplingParams
+import com.akash.pocketmind.rag.AnswerEvent
+import com.akash.pocketmind.rag.AskOptions
+import com.akash.pocketmind.rag.AskQuestionUseCase
+import com.akash.pocketmind.rag.Retriever
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** The answer being written right now (not yet saved). */
+data class LiveAnswer(
+    val question: String,
+    val text: String = "",
+    val sources: List<ChunkHit> = emptyList(),
+    val status: String? = "Searching your documents…",
+)
+
+data class ChatUiState(
+    val conversationId: Long? = null,
+    val input: String = "",
+    val live: LiveAnswer? = null,
+    val scopeDocumentId: Long? = null,
+    val error: String? = null,
+    val needsModel: Boolean = false,
+) {
+    val isAnswering: Boolean get() = live != null
+}
+
+/**
+ * Ask → stream → save. Stop cancels the job; the partial answer is saved as Cancelled.
+ * Only the current question (plus, if it fits, the last exchange) goes into the prompt.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatViewModel(
+    private val sessions: ModelSessions,
+    private val retriever: Retriever,
+    private val conversations: ConversationRepository,
+    documents: DocumentRepository,
+    private val settings: SettingsRepository,
+    private val clock: AppClock = AppClock.System,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(ChatUiState())
+    val state: StateFlow<ChatUiState> = _state.asStateFlow()
+
+    val messages: StateFlow<List<Message>> = _state.map { it.conversationId }
+        .distinctUntilChanged()
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else conversations.observeMessages(id) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val conversationList: StateFlow<List<Conversation>> = conversations.observeConversations()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Ready documents, for the scope selector. */
+    val readyDocuments: StateFlow<List<Document>> = documents.observeAll()
+        .map { list -> list.filter { it.status == DocumentStatus.READY } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private var answerJob: Job? = null
+
+    fun onInputChange(text: String) = _state.update { it.copy(input = text) }
+
+    fun dismissError() = _state.update { it.copy(error = null, needsModel = false) }
+
+    fun setScope(documentId: Long?) {
+        _state.update { it.copy(scopeDocumentId = documentId) }
+        _state.value.conversationId?.let { id -> viewModelScope.launch { conversations.setScope(id, documentId) } }
+    }
+
+    fun openConversation(conversation: Conversation) {
+        stop()
+        _state.update { it.copy(conversationId = conversation.id, scopeDocumentId = conversation.documentScopeId, error = null) }
+    }
+
+    fun newConversation() {
+        stop()
+        _state.update { ChatUiState(scopeDocumentId = it.scopeDocumentId) }
+    }
+
+    fun deleteConversation(id: Long) {
+        viewModelScope.launch {
+            if (_state.value.conversationId == id) newConversation()
+            conversations.deleteConversation(id)
+        }
+    }
+
+    fun send() {
+        val question = _state.value.input.trim()
+        if (question.isEmpty() || _state.value.isAnswering) return
+        _state.update { it.copy(input = "", live = LiveAnswer(question), error = null) }
+        answerJob = viewModelScope.launch { answer(question) }
+    }
+
+    /** Stop button: generation halts within one batch/token; the partial answer is kept. */
+    fun stop() {
+        answerJob?.cancel()
+        answerJob = null
+    }
+
+    private suspend fun answer(question: String) {
+        var conversationId = _state.value.conversationId
+        var saved = false
+        var text = ""
+        var sources: List<ChunkHit> = emptyList()
+        var modelId: String? = null
+        suspend fun save(reason: FinishReason?, stats: GenerationStats?) {
+            val id = conversationId ?: return
+            if (saved) return
+            saved = true
+            val messageId = conversations.addMessage(
+                Message(0, id, Role.Assistant, text, clock.nowMillis(), reason, modelId,
+                    stats?.promptTokens, stats?.generatedTokens, stats?.timeToFirstTokenMs, stats?.decodeMs),
+            )
+            if (sources.isNotEmpty()) {
+                conversations.saveSources(messageId, sources.mapIndexed { i, h -> Triple(i + 1, h.chunk.id, h.score) })
+            }
+        }
+        try {
+            val s = settings.settings.first()
+            val scope = _state.value.scopeDocumentId
+            val previous = conversationId?.let { conversations.lastExchange(it) }
+                ?.let { (q, a) -> q.text to a.text.take(800) }
+            if (conversationId == null) {
+                conversationId = conversations.createConversation(question.take(60), scope)
+                _state.update { it.copy(conversationId = conversationId) }
+            }
+            conversations.addMessage(Message(0, conversationId, Role.User, question, clock.nowMillis(), null, null, null, null, null, null))
+
+            val embedder = sessions.embedder()
+            val chat = sessions.chat()
+            modelId = chat.modelId
+            val ask = AskQuestionUseCase(retriever, chat.engine, chat.contextSize)
+            val options = AskOptions(
+                embeddingModelId = embedder.modelId,
+                documentScopeId = scope,
+                sampling = SamplingParams(s.temperature, topP = 0.9f, maxTokens = s.answerLength.maxTokens),
+                previousExchange = previous,
+            )
+            ask(question, options).collect { event ->
+                when (event) {
+                    AnswerEvent.Searching -> setLive { it.copy(status = "Searching your documents…") }
+                    is AnswerEvent.Sources -> { sources = event.hits; setLive { it.copy(sources = event.hits, status = "Reading sources…") } }
+                    is AnswerEvent.ReadingSources -> setLive {
+                        it.copy(status = "Reading sources… ${if (event.total == 0) 0 else event.done * 100 / event.total}%")
+                    }
+                    is AnswerEvent.Token -> { text += event.text; setLive { it.copy(text = text, status = null) } }
+                    is AnswerEvent.NotFound -> { text = event.message; save(FinishReason.EndOfText, null) }
+                    is AnswerEvent.Finished -> save(event.reason, event.stats)
+                }
+            }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { if (text.isNotEmpty() || sources.isNotEmpty()) save(FinishReason.Cancelled, null) }
+            throw e
+        } catch (e: ModelLoadException) {
+            _state.update { it.copy(error = e.message, needsModel = true) }
+        } catch (e: Exception) {
+            withContext(NonCancellable) { if (text.isNotEmpty()) save(FinishReason.Cancelled, null) }
+            _state.update { it.copy(error = "Something went wrong: ${e.message}") }
+        } finally {
+            _state.update { it.copy(live = null) }
+        }
+    }
+
+    private fun setLive(transform: (LiveAnswer) -> LiveAnswer) =
+        _state.update { st -> st.live?.let { st.copy(live = transform(it)) } ?: st }
+
+    override fun onCleared() {
+        // viewModelScope is cancelled; the answer job saves its partial text as Cancelled.
+        stop()
+    }
+}
