@@ -1,38 +1,45 @@
 # PocketMind: design
 
-Working name. An offline Android assistant that answers questions about the user's own PDFs and notes. The language model and the embedding model both run on the phone. Nothing the user imports ever leaves the device.
+Working name. An offline assistant for **Android and iOS** that answers questions about the user's own PDFs and notes. The language model and the embedding model both run on the phone. Nothing the user imports ever leaves the device.
 
-Status: design, written 2026-12-05. No app code yet. Plan: `docs/plan.md`.
+Status: design v2 (Kotlin Multiplatform), 2026-12-07. Replaces the Android-only v1 of 2026-12-05. Plan: `docs/plan.md`. Study notes: `docs/concepts.md`.
 
 ---
 
 ## 1. Why this app
 
-- **Owner's goal:** a flagship portfolio project for Android roles at startups and AI companies. It should show real on-device ML engineering (native code, memory, latency, streaming, cancellation), not just a wrapper around a cloud API.
-- **The angle:** "runs well on a budget phone." Most on-device LLM demos assume a flagship chip. This one is built and measured on a low-end phone (Unisoc T7250, about 6 GB RAM, Android 15), and the app shows its own measured numbers on a Benchmark screen.
+- **Owner's goal:** a flagship portfolio project for Android/mobile roles at startups and AI companies. It should show real on-device ML engineering (native code, memory, latency, streaming, cancellation) and real Kotlin Multiplatform, not a cloud API wrapper.
+- **Why both platforms (owner's decision):** many Android phones are slow for this workload, while iPhones are generally faster (llama.cpp can use the GPU through Metal) and iOS users are more likely to pay. A future paid tier is aimed at iOS first. Android stays a first-class target.
+- **Two stories in one app:**
+  - Android: "runs on a budget phone." Built and measured on a Unisoc T7250 phone (~6 GB RAM, Android 15).
+  - iOS: "fast on iPhone with GPU." Measured on the owner's iPhone.
+  - Both platforms show their own measured numbers on a Benchmark screen.
 - **The user story:** "I have a manual, a lecture PDF and some notes. I want to ask questions about them on the train with no signal, and I don't want them uploaded anywhere."
 
 ### Goals (v1)
-1. Import PDFs (text-based) and plain-text/Markdown notes; also type or paste a note in the app.
+1. Import PDFs (text-based) and plain-text/Markdown notes; type or paste a note in the app.
 2. Ask a question; get an answer streamed token by token, grounded in the user's documents, with the source passages (document + page) shown under the answer.
 3. Stop button that halts generation at once and leaves the engine ready for the next question.
 4. Model manager: pick a model, download it once (resumable, storage-checked, checksum-verified), delete it.
-5. Benchmark screen: time to first token, prompt processing speed, generation speed, peak memory. Real measured numbers only, saved with device and settings so runs can be compared.
+5. Benchmark screen: time to first token, prompt processing speed, generation speed, peak memory. Real measured numbers only, saved with device and settings.
 6. Everything works in airplane mode after the models are downloaded.
+7. **The same app on Android and iOS from one Kotlin codebase**: shared logic and shared Compose UI, with platform code only where the OS requires it.
 
 ### Non-goals (v1)
-- No cloud fallback, accounts, sync, analytics, ads or billing.
+- No cloud fallback, accounts, sync, analytics, ads or billing (paid tier is future work, iOS first).
 - No OCR for scanned PDFs (detected and reported instead).
-- No multi-turn memory beyond the current question plus, at most, the previous exchange (context is too small, see section 6).
-- No GPU/NPU backends. The T7250 has no useful path for them; CPU only.
-- No models of 3B parameters or more.
-- No image, voice or other file types (DOCX, EPUB) in v1.
+- No multi-turn memory beyond the current question plus, at most, the previous exchange.
+- No NPU backends; no Core ML conversion. Android: CPU only. iOS: Metal GPU via llama.cpp, CPU fallback.
+- No models of 3B parameters or more in v1 (larger iPhone-only models are a possible later option, see §12).
+- No image, voice, DOCX or EPUB.
+- No SwiftUI screens (Compose Multiplatform draws the UI on both platforms).
 
-### Anti-goals (would count as failure even if it "works")
+### Anti-goals (failure even if it "works")
 - Any user content sent over the network.
-- Made-up performance numbers anywhere: in the app, README, store listing or resume. If a number has not been measured on a named device, it does not appear.
-- Answers that hide where they came from. Sources are always shown, and the app says so when it found nothing relevant instead of letting the model guess.
-- An app that crashes or freezes the phone when memory is tight. Failing to load a model must be a clear message, not a native crash.
+- Made-up performance numbers anywhere (app, README, store listings, resume). A number appears only if measured on a named device.
+- Answers that hide where they came from. Sources are always shown; "not found" instead of guessing.
+- Crashing or freezing when memory is tight on either platform. A model that does not fit is a clear message, not a native crash or an iOS memory kill.
+- An iOS port that is a second-class citizen: every v1 feature works on both platforms (indexing may run differently, see §7).
 
 ---
 
@@ -40,115 +47,119 @@ Status: design, written 2026-12-05. No app code yet. Plan: `docs/plan.md`.
 
 | Constraint | Consequence |
 |---|---|
-| Test phone: Unisoc T7250 (2x Cortex-A75 @ 1.8 GHz + 6x Cortex-A55 @ 1.6 GHz, per Unisoc's spec page), ~6 GB RAM, Android 15 | CPU inference only. Small Q4 models. Prompt processing (prefill) will be the slow part, so keep prompts short. Thread count must be tuned on the device, not guessed. |
-| Dev machine: M1 MacBook, 8 GB RAM | Gradle with low heap (as in Renewly). Compiling llama.cpp with the NDK is heavy: limit parallel jobs, build arm64 only. Test on the real phone, not the emulator. |
-| Network only for model downloads | `INTERNET` permission exists solely for the model manager. Privacy policy and store listing must say this plainly. |
-| Owner prefers no needless dependencies | One native runtime (llama.cpp) for both chat and embeddings. Room for vectors. No vector DB, no LangChain-style framework. |
-| Money/numbers rules from Renewly do not apply here, but the "no invented metrics" rule does | Benchmark numbers come only from the Benchmark screen's saved runs. |
+| Android test phone: Unisoc T7250 (2x Cortex-A75 + 6x Cortex-A55), 5.9 GB RAM, Android 15. CPU features checked: `asimddp` (dot product) and `fphp` present, no `i8mm` | CPU inference, small Q4 models, prefill is the slow part. Native build targets `armv8.2-a+dotprod+fp16`. |
+| iOS test phone: owner's iPhone (model to be recorded) | Metal GPU inference. Default model chosen by the phone's RAM. iOS kills apps that use too much memory (jetsam), so memory is checked before load and on memory warnings. |
+| Dev machine: M1 MacBook, 8 GB RAM, ~23 GB free disk | Low Gradle memory (as in Renewly). Do not run Xcode, Android Studio and Gradle at full load together. **Xcode (full app) is not installed yet** and needs roughly 15–20 GB with the iOS platform; free disk first. |
+| Network only for model downloads | Android: `INTERNET` permission used only by the model manager. iOS: only the background `NSURLSession`. Privacy policy, Play Data Safety and Apple privacy labels say so. |
+| Owner prefers no needless dependencies | One native runtime (llama.cpp) for chat and embeddings on both platforms. Room KMP for vectors. New dependencies only where KMP requires them (Koin instead of Hilt, Compose Multiplatform, Room KMP's bundled SQLite). |
+| Owner is an Android developer, new to KMP and iOS | Android-first in each phase; iOS code is written against Apple frameworks from Kotlin (`iosMain`), with Swift kept to a thin app entry. `docs/concepts.md` explains each new concept where it is first used. |
+| "No invented metrics" | Benchmark numbers come only from saved Benchmark runs, per device. |
 
 ---
 
 ## 3. Approaches considered
 
-### 3.1 Inference runtime
+### 3.1 Cross-platform approach (new in v2)
 
 | Option | Trade-off |
 |---|---|
-| **llama.cpp via JNI (chosen)** | Widest GGUF model choice, well-tuned ARM CPU kernels (including dot-product paths for Q4), runs both chat and embedding models, active project. Costs: we own the JNI layer, CMake/NDK build, and native crash risk. That cost is also the resume value. |
-| MediaPipe LLM Inference / LiteRT-LM | Easy Kotlin API and Google support, but a narrower model list, less control over prompt processing and memory, and less to show as engineering work. Kept as a possible second implementation behind the same interface. |
-| ONNX Runtime GenAI / MLC LLM | Workable, but heavier toolchains and fewer ready-made small quantised models in the needed shape. Not worth the setup time in a 3-week plan. |
+| **A. Kotlin Multiplatform + Compose Multiplatform UI (chosen)** | Logic and screens written once in Kotlin/Compose, which the owner already knows. Native performance for llama.cpp on both sides (JNI on Android, cinterop on iOS). iOS look slightly less native than SwiftUI; acceptable for v1. |
+| B. KMP logic + SwiftUI screens | More native iOS feel, but every screen written twice and SwiftUI to learn. About one extra week. Possible later for one screen as a learning step. |
+| C. Android only now, KMP later | Fastest first demo, but a larger rework later and a weaker story. Rejected now that iOS is the paid target. |
+| React Native / Flutter | Would throw away the owner's Kotlin/Compose skills and put a JS/Dart layer between the UI and native inference. Rejected. |
 
-**Decision:** llama.cpp, pinned to one release tag as a git submodule, behind a Kotlin `InferenceEngine` interface (section 5) so MediaPipe/LiteRT can be added later without touching features.
+### 3.2 Inference runtime
 
-### 3.2 Chat model
+| Option | Trade-off |
+|---|---|
+| **llama.cpp (chosen)** | Widest GGUF model choice; tuned ARM CPU kernels (dot-product paths) on Android; **Metal GPU backend on iOS**; runs chat and embedding models; ships its own iOS XCFramework build script. We own the native glue (JNI on Android, cinterop on iOS): that is also the resume value. |
+| MediaPipe LLM Inference / LiteRT-LM | Easy APIs, but narrower model list, less control, less to show. Possible second `InferenceEngine` later. |
+| Core ML (iOS) / ONNX Runtime | Platform-specific model conversion or heavier toolchains. Not worth it in v1. |
+
+**Decision:** llama.cpp pinned to release tag **b13013** (git submodule), behind the Kotlin `InferenceEngine` interface in common code. Two implementations: `androidMain` (JNI + CMake + NDK) and `iosMain` (cinterop to `llama.h` + XCFramework with Metal).
+
+### 3.3 Chat model
 
 | Option | Licence | Notes |
 |---|---|---|
-| **Qwen2.5-1.5B-Instruct, Q4 GGUF (default)** | Apache 2.0, official GGUF repo from Qwen, not gated | Good instruction following for its size; multilingual. Roughly 1 GB on disk at Q4. |
-| Qwen2.5-0.5B-Instruct, Q4 GGUF ("fast" option) | Apache 2.0 | Much faster prefill on the T7250; weaker answers. Useful as the low-end fallback and as a benchmark comparison point. |
-| Gemma 3 1B IT, Q4 GGUF | Gemma Terms of Use (not Apache); Google's Hugging Face repo is gated behind accepting terms | Good quality, but redistribution/download terms need care. Not in the default catalog for v1; can be added later after reading the terms properly. |
+| **Qwen2.5-1.5B-Instruct, Q4 GGUF** | Apache 2.0, official GGUF repo, not gated | Default on iPhone; default on Android only if the week-1 benchmark says the wait is acceptable. |
+| **Qwen2.5-0.5B-Instruct, Q4 GGUF** | Apache 2.0 | Fast option; likely default on the T7250. |
+| Gemma 3 1B IT | Gemma Terms of Use; gated on Hugging Face | Excluded from v1 until terms are reviewed. |
 
-**Decision:** Qwen2.5-1.5B-Instruct default, Qwen2.5-0.5B-Instruct as the fast option. The model catalog is data (a Kotlin list), so adding Gemma 3 1B or a newer small model later is one entry plus a licence check. Context window: 2048 tokens.
+Catalog is data (one Kotlin list in common code). Context window: 2048 tokens on both platforms in v1. Q4_0 vs Q4_K_M chosen by measurement per platform (Q4_0 can be repacked for ARM dot-product on Android; Metal may favour a different quant).
 
-Which Q4 variant (Q4_0 vs Q4_K_M) is decided by measurement in week 1: llama.cpp can repack Q4_0 at load time into a layout that suits ARM dot-product instructions, which may make Q4_0 faster on this chip. Both are benchmarked; the faster one with acceptable answers becomes the catalog default.
+### 3.4 Embeddings and search
+Unchanged from v1, now in common code:
+- Small embedding model in GGUF (`bge-small-en-v1.5`, MIT, or `all-MiniLM-L6-v2`, Apache 2.0; 384 dims) run by the same llama.cpp.
+- **Brute-force cosine over vectors stored in Room; no vector database.** 5,000 chunks x 384 dims x 4 bytes ≈ 7.7 MB; ~2 million multiply-adds per query, far less than one LLM token. Vectors L2-normalised so cosine = dot product; all loaded into one flat `FloatArray`. An approximate index (HNSW) only pays off at hundreds of thousands of vectors; the `VectorIndex` interface allows swapping one in.
+- **Hybrid retrieval:** FTS4 keyword ranking merged with vector ranking by reciprocal rank fusion. **To verify in week 1:** that Room KMP's `@Fts4` entities work on iOS with the bundled SQLite driver. Fallback: create the FTS table with raw SQL in a Room callback and query with `@RawQuery`; last resort, vector-only search on iOS (documented).
 
-### 3.3 Embeddings and search
-
-| Option | Trade-off |
-|---|---|
-| **Small embedding model in GGUF, run by the same llama.cpp library (chosen)** | One native runtime, no extra dependency. Candidates: `bge-small-en-v1.5` (MIT, 384 dims) or `all-MiniLM-L6-v2` (Apache 2.0, 384 dims). Tens of MB. |
-| TFLite/MediaPipe Text Embedder | Second runtime and second set of model files; no benefit here. |
-| Keyword search only (FTS) | Simple, but misses paraphrased questions. Used as a second signal instead (see below). |
-
-**Vector search: brute-force cosine over vectors stored in Room. No vector database.** Why that is fine:
-- Scale: a heavy user might import a few hundred pages, which is a few thousand chunks. Take 5,000 chunks x 384 dimensions x 4 bytes = about 7.7 MB of floats.
-- Work per query: 5,000 dot products of length 384 is about 2 million multiply-adds. That is a tiny job for a phone CPU, far below the cost of generating even one LLM token. (To be measured and reported on the Benchmark screen as "retrieval time", not assumed.)
-- Vectors are L2-normalised at write time, so cosine similarity is a plain dot product.
-- All vectors are loaded once into one flat `FloatArray` in memory (rebuilt when documents change), so search does not hit the database.
-- An approximate index (HNSW etc.) only pays off at hundreds of thousands of vectors and adds complexity, build time and recall loss. If the corpus ever grows that large, the `VectorIndex` interface allows swapping one in.
-
-**Hybrid retrieval:** small embedding models are weak at exact terms (part numbers, names). Room's FTS4 table over chunk text gives a keyword ranking for free. The two rankings are merged with reciprocal rank fusion (RRF). This is cheap, needs no new dependency, and is easy to test.
-
-### 3.4 PDF text extraction
-
-- Android's `PdfRenderer` before API 35 renders pages to bitmaps and cannot extract text. Android 15 docs list newer `PdfRenderer.Page` content APIs (including text contents), but they are not available on older devices and the exact availability needs checking, so v1 does not rely on them.
-- **Chosen: PdfBox-Android** (`com.tom-roush:pdfbox-android`, a port of Apache PDFBox), **Apache License 2.0**: compatible with a closed or open source app; must include the licence/NOTICE in an in-app "Open-source licences" screen.
-- Rejected: MuPDF (AGPL, would force the app to be AGPL), commercial SDKs (cost), pdfium (needs another native build).
-- Scanned/image-only PDFs: if extracted text is near-empty, the document is marked "No text found (scanned PDF?)" and not indexed. OCR is a later feature.
+### 3.5 PDF text extraction
+- **Android: PdfBox-Android** (`com.tom-roush:pdfbox-android`, Apache 2.0). `PdfRenderer` cannot extract text before API 35.
+- **iOS: Apple PDFKit** (built in, free): `PDFDocument(url:)`, `page(at:).string`.
+- Both behind a common `TextExtractor` interface; cleaning, chunking and the "No text found (scanned PDF?)" rule are shared.
+- Rejected: MuPDF (AGPL), commercial SDKs, pdfium.
 
 ---
 
-## 4. Features and screens
+## 4. Features and screens (shared Compose UI)
 
-1. **Library** – list of documents and notes with status (Importing, Indexing x/y, Ready, No text found, Failed). Import via the system file picker (PDF, .txt, .md). "New note" opens a simple editor. Delete removes the document, its chunks, vectors and FTS rows.
-2. **Chat** – question box; answer streams in; a Stop button replaces Send while generating. Under each answer: source chips ("Manual.pdf, p. 12"), tapping one shows the passage text. A scope selector: all documents, or one document. Shows a short status line while working: "Searching your documents…", "Reading sources…" (prefill, with progress), then tokens. Conversation history is kept and browsable, but only the current question (and optionally the last exchange) goes into the prompt.
-3. **Models** – catalog with name, size, licence, "recommended for this phone" tag (based on total RAM), download/pause/resume/delete, progress, and which model is active. Embedding model is listed too and downloaded with the first chat model.
-4. **Benchmark** – run a fixed, versioned test (fixed prompt of a set token length, fixed generation length, greedy sampling, fixed thread count) and show: model load time, time to first token, prompt processing tokens/sec, generation tokens/sec, peak memory, retrieval time for the current library. Results saved; list of past runs; share/export as text or CSV. Every row records device model, SoC (from `Build.SOC_MODEL`), Android version, app version, llama.cpp commit, model + quant, threads, context size.
-5. **Settings** – threads (auto or 1–8), context (fixed 2048 in v1, shown read-only), temperature, "download only on Wi-Fi", answer length limit, open-source licences, privacy statement.
-6. **First run** – explains "everything stays on your phone, the only download is the model", checks free storage, recommends the model for this phone, starts the download.
+1. **Library**: documents and notes with status (Importing, Indexing x/y, Ready, No text found, Failed). Import with the system file picker (Android: Storage Access Framework; iOS: `UIDocumentPickerViewController`). "New note" editor. Delete removes document, chunks, vectors and FTS rows.
+2. **Chat**: answer streams in; Stop replaces Send while working; source chips ("Manual.pdf, p. 12") open the passage; scope selector (all documents or one); status line "Searching…", "Reading sources…" (prefill progress), then tokens. History browsable; only the current question (optionally the last exchange) goes into the prompt.
+3. **Models**: catalog with size, licence, "recommended for this phone" (by total RAM), download/pause/resume/delete, progress, active model. Embedding model downloads with the first chat model.
+4. **Benchmark**: fixed versioned test; load time, time to first token, prefill tokens/sec, generation tokens/sec, peak memory, retrieval time. Saved with device, chip, OS version, app version, llama.cpp commit, model, quant, threads/GPU layers, context. History and CSV export (Android share sheet / iOS `UIActivityViewController`).
+5. **Settings**: threads (Android), GPU on/off (iOS), temperature, Wi-Fi-only downloads, answer length, open-source licences, privacy statement.
+6. **First run**: "Everything stays on your phone. The only thing PocketMind downloads is the AI model." Free-space check, recommended model, Download.
 
 ---
 
 ## 5. Architecture and modules
 
-Multi-module, Clean Architecture-style, using the same flat module naming (`core-common`, `feature-x`) and the same known-good library versions as Renewly, so shared modules can move between apps later.
+Kotlin Multiplatform. Targets: `androidTarget()`, `iosArm64()` (iPhone), `iosSimulatorArm64()` (simulator on the M1). No x86 targets.
 
 ```
-:app                      Activity, nav graph, Hilt setup, Application
-:core-common              Dispatchers qualifiers, Result helpers, time source
-:core-model               Plain Kotlin domain models (Document, Chunk, ModelSpec, BenchmarkRun ...)
-:core-database            Room DB, DAOs, entities, FTS, migrations
-:core-designsystem        Compose theme and shared components
-:inference-api            InferenceEngine, EmbeddingEngine, events, params (pure Kotlin, no Android)
-:inference-llamacpp       JNI bridge + CMake build of llama.cpp (git submodule), implements :inference-api
-:rag                      Chunker, VectorIndex (brute force), RRF fusion, PromptBuilder, token budget (pure Kotlin/JVM)
-:ingest                   Text extraction (PdfBox-Android, txt/md), ingest pipeline, IngestWorker
-:modelmanager             Catalog, DownloadWorker, storage check, SHA-256 verify, installed-model store
-:feature-library          Library screen + ViewModel
-:feature-chat             Chat screen + ViewModel (uses AskQuestionUseCase)
-:feature-models           Models screen
-:feature-benchmark        Benchmark screen + runner
-:feature-settings         Settings + licences
+androidApp/              Android application: MainActivity, Application, Koin start, manifest
+iosApp/                  Xcode project: iOSApp.swift (thin), Info.plist, PrivacyInfo.xcprivacy
+shared-app/              KMP + Compose Multiplatform: App() root, navigation, Koin modules wiring.
+                         Builds the iOS framework "PocketMindKit" that iosApp links.
+core-common/             KMP: dispatchers, Clock, Result helpers, logging
+core-model/              KMP: domain models (Document, Chunk, ModelSpec, BenchmarkRun ...)
+core-database/           KMP: Room KMP (entities, DAOs, FTS), BundledSQLiteDriver; builder is expect/actual
+core-designsystem/       Compose Multiplatform theme and components
+inference-api/           KMP common only: InferenceEngine, EmbeddingEngine, types, Utf8StreamDecoder
+inference-testing/       KMP common only: FakeInferenceEngine, FakeEmbeddingEngine (test dependency)
+inference-llamacpp/      KMP: commonMain = LlamaInferenceEngine/LlamaEmbeddingEngine over LlamaBackend;
+                         androidMain = JNI + CMake (NDK); iosMain = cinterop + llama XCFramework (Metal)
+rag/                     KMP common only: Chunker, VectorIndex, RankFusion, PromptBuilder, AskQuestionUseCase
+ingest/                  KMP: common pipeline + TextCleaner; androidMain PdfBox + WorkManager worker;
+                         iosMain PDFKit + BGProcessingTask hook
+modelmanager/            KMP: common catalog, state, installer, StorageChecker contract;
+                         androidMain WorkManager + HttpURLConnection; iosMain NSURLSession background session
+platform/                KMP: small expect/actual services (memory, device info, connectivity, thermal, files)
+feature-library/ feature-chat/ feature-models/ feature-benchmark/ feature-settings/
+                         KMP + Compose Multiplatform, commonMain only (plus tiny platform bits if unavoidable)
 ```
 
-Dependency rules: features depend on `:inference-api`, `:rag`, `:core-*`, never on `:inference-llamacpp`. Only `:app` wires the llama.cpp implementation in via Hilt. `:rag` and `:inference-api` have no Android dependency, so most logic is plain JVM unit tests.
+Rules:
+- Features depend on `inference-api`, `rag`, `core-*`, `platform`; never on `inference-llamacpp`. Only the app entry points (`shared-app`) wire implementations, through **Koin** (Hilt is Android-only).
+- `commonMain` uses no `java.*` or `android.*` APIs. Files via kotlinx-io/Okio-style APIs or `expect`/`actual`.
+- iOS-specific code is Kotlin in `iosMain` calling Apple frameworks through Kotlin/Native's platform bindings (`platform.Foundation`, `platform.UIKit`, `platform.PDFKit`, ...). Swift is limited to the app entry point and anything Kotlin cannot express.
+- `inference-llamacpp` uses the classic `com.android.library` plugin together with `kotlin("multiplatform")`, because native CMake builds are proven with it. (Whether the newer `com.android.kotlin.multiplatform.library` plugin supports `externalNativeBuild` was not confirmed; don't depend on it.)
 
-### 5.1 Runtime interface (`:inference-api`)
+### 5.1 Runtime interface (`inference-api`, commonMain)
 
 ```kotlin
 interface InferenceEngine {
     val state: StateFlow<EngineState>          // Unloaded, Loading, Ready(model), Busy, Failed(reason)
-
-    suspend fun load(model: LocalModel, config: LoadConfig)   // config: contextSize, threads, batchSize
+    suspend fun load(model: LocalModel, config: LoadConfig)   // throws ModelLoadException
     suspend fun unload()
-
-    /** Tokens as they are produced. Cancelling the collecting coroutine stops native generation. */
+    /** Tokens as they are produced. Cancelling the collector stops native generation (also mid-prefill). */
     fun generate(request: ChatRequest, params: SamplingParams): Flow<GenerationEvent>
-
-    suspend fun countTokens(text: String): Int  // exact count with the loaded model's tokenizer
+    suspend fun countTokens(text: String): Int
 }
 
-data class ChatRequest(val messages: List<ChatMessage>)   // system/user/assistant; template applied by engine
+data class LoadConfig(val contextSize: Int = 2048, val threads: Int, val batchSize: Int = 256,
+                      val gpuLayers: Int = 0)        // gpuLayers: iOS Metal offload; 0 on Android
 data class SamplingParams(val temperature: Float, val topP: Float, val maxTokens: Int, val seed: Int? = null,
                           val ignoreEos: Boolean = false)   // ignoreEos: benchmarks only
 
@@ -158,11 +169,8 @@ sealed interface GenerationEvent {
     data class Finished(val reason: FinishReason, val stats: GenerationStats) : GenerationEvent
 }
 enum class FinishReason { EndOfText, MaxTokens, Cancelled, ContextFull }
-
-data class GenerationStats(
-    val promptTokens: Int, val generatedTokens: Int,
-    val prefillMs: Long, val timeToFirstTokenMs: Long, val decodeMs: Long,
-)
+data class GenerationStats(val promptTokens: Int, val generatedTokens: Int,
+                           val prefillMs: Long, val timeToFirstTokenMs: Long, val decodeMs: Long)
 
 interface EmbeddingEngine {
     val dimensions: Int
@@ -171,154 +179,168 @@ interface EmbeddingEngine {
     suspend fun embed(texts: List<String>): List<FloatArray>   // L2-normalised
     suspend fun embedQuery(text: String): FloatArray           // adds the model's query prefix, if any
 }
-
-class ModelLoadException(message: String) : Exception(message)  // thrown by load(); message shown to the user
+class ModelLoadException(message: String) : Exception(message)  // message shown to the user
 ```
 
-A `FakeInferenceEngine` and `FakeEmbeddingEngine` (in a `testFixtures` source set of `:inference-api`) emit scripted tokens/vectors, so ViewModels, the RAG pipeline and the stop button are testable without native code.
+`FakeInferenceEngine` / `FakeEmbeddingEngine` live in a small KMP module `inference-testing` (commonMain), added as a `commonTest` dependency elsewhere, so ViewModels, RAG and the stop button are tested on JVM and iOS without native code. (The Java `java-test-fixtures` plugin used in the Android-only version does not work for KMP.)
 
-### 5.2 Native layer (`:inference-llamacpp`)
+`Utf8StreamDecoder` is pure Kotlin (no `java.nio`), so it works on both platforms: it holds incomplete UTF-8 bytes between tokens.
 
-- llama.cpp as a git submodule pinned to a release tag; built by CMake from the module's `build.gradle.kts`, `arm64-v8a` only.
-- CPU flags: target ARMv8.2-A with dot-product and fp16 (both A55 and A75 are ARMv8.2 cores). **Day-1 check:** read `/proc/cpuinfo` on the phone via adb and confirm `asimddp` and `fphp` are listed. If not, build plain ARMv8-A.
-- One small C++ file (`pocketmind_jni.cpp`) exposes a handle-based API: `nativeLoadModel`, `nativeFree`, `nativeTokenize`, `nativeApplyChatTemplate`, `nativePrefill`, `nativeNextToken`, `nativeEmbed`, `nativeRequestStop`. No logic beyond calling llama.cpp.
-- **Threading:** each engine owns one single-thread dispatcher. All native calls for a context happen on it (llama contexts are not thread-safe). llama.cpp itself spreads matrix work over `threads` worker threads.
-- **Streaming:** `generate` is a `flow {}` running on that dispatcher: prefill in batches (emitting `PrefillProgress`), then a loop of `nativeNextToken` → emit `Token`. The loop calls `currentCoroutineContext().ensureActive()` between tokens.
-- **Stop:** the Stop button cancels the collecting job. Cancellation is seen between tokens (one decode step, so the delay is one token's time). For the long prefill step, a native stop flag (`std::atomic<bool>`, set by `nativeRequestStop` from any thread) is checked between prefill batches, and set from an `onCompletion`/cancellation handler. After a stop, the KV cache is cleared for the next request; the model stays loaded.
-- **UTF-8 safety:** one token can be part of a multi-byte character (emoji, Hindi script). Native code returns raw bytes (`ByteArray`), and Kotlin decodes with a streaming `CharsetDecoder` that holds incomplete sequences until the next token. Never `NewStringUTF` on token pieces (it expects modified UTF-8 and breaks on 4-byte characters).
-- **Chat template:** applied with llama.cpp's built-in template support using the template stored in the GGUF, so switching models does not need Kotlin changes.
-- **Errors:** native functions return error codes, never throw across JNI or abort. Loading checks free RAM first (`ActivityManager.MemoryInfo`) and refuses with a clear message if the model plus context clearly will not fit.
-- **Memory:** model weights are memory-mapped (llama.cpp default), so they count as file-backed pages the OS can drop rather than Java heap. Only one chat model is loaded at a time. The embedding model is small and is loaded when indexing or answering a question.
+### 5.2 Native layer: Android (`inference-llamacpp/androidMain`)
+- llama.cpp built by CMake via the NDK (r29 `29.0.14206865`, CMake 3.31.6), `arm64-v8a` only, `-march=armv8.2-a+dotprod+fp16`, `GGML_OPENMP=OFF`, `GGML_NATIVE=OFF`.
+- One thin C++ file (`pocketmind_jni.cpp`) with a handle-based API matching `LlamaBackend`: load, free, tokenize, apply chat template, decode one prefill batch, next token (returns raw bytes), clear KV cache, embed, last error. The batch loop and stop checks stay in shared Kotlin.
+- Error codes, never exceptions across JNI, never `abort()` on bad input.
 
-### 5.3 RAG pipeline (`:rag`, `:ingest`)
+### 5.3 Native layer: iOS (`inference-llamacpp/iosMain`)
+- llama.cpp built with its own `build-xcframework.sh` (static `llama.xcframework`, Metal on, iOS min version 16.4 in the script) for device and simulator slices.
+- **cinterop**: a `llama.def` file points Kotlin/Native at `llama.h`; Kotlin calls `llama_model_load_from_file`, `llama_decode`, samplers etc. directly. **No JNI and no C++ glue file on iOS**; the same thin logic as `pocketmind_jni.cpp` is written in Kotlin with `memScoped`/`nativeHeap` for C memory.
+- **Metal**: `gpuLayers` > 0 offloads layers to the GPU on a real iPhone. The simulator runs CPU-only (Metal behaviour there is not representative); iOS numbers come only from the device.
+- Stop: the prefill batch loop runs in shared Kotlin (§5.4) on both platforms, so cancellation is checked between batches and between tokens; no native stop flag is needed.
+- Memory: before load, check `os_proc_available_memory()`; on `UIApplicationDidReceiveMemoryWarningNotification`, stop and unload the chat model. The `com.apple.developer.kernel.increased-memory-limit` entitlement is an option if limits bite; evaluate only with measurements.
 
-**Ingest (in `IngestWorker`, WorkManager, so it survives leaving the screen):**
-1. Copy the picked file into app storage (so the source URI can go away), compute SHA-256 (skip if already imported).
-2. Extract text per page (PdfBox `PDFTextStripper` with start/end page) or whole text for .txt/.md.
-3. Clean: normalise whitespace, join hyphenated line breaks, drop repeated header/footer lines that appear on most pages.
-4. Chunk: target ~250 tokens (estimated as characters/4 for speed), ~15% overlap, split on paragraph then sentence boundaries, never across pages for PDFs (so each chunk has one page number).
-5. Embed chunks in batches with `EmbeddingEngine`, normalise, store vectors; update progress "Indexing 120/480".
-6. Insert into FTS table; mark document Ready.
+### 5.4 Shared streaming and stop (both platforms)
+- The streaming loop is written **once** in `inference-llamacpp/commonMain` as `LlamaInferenceEngine(backend: LlamaBackend)`. `LlamaBackend` is a small low-level interface (load, tokenize, applyChatTemplate, prefillBatch, nextTokenBytes, clearKv, embed, free) implemented by `AndroidLlamaBackend` (JNI) and `IosLlamaBackend` (cinterop). Stop, streaming, context-full and UTF-8 behaviour are therefore tested once in `commonTest` with a `FakeLlamaBackend`, then smoke-tested per platform.
+- Each engine owns one single-thread dispatcher (`newSingleThreadContext` / limited parallelism) for all native calls; llama contexts are not thread-safe.
+- `generate` = `flow {}` on that dispatcher: prefill in batches of `batchSize` tokens (emit `PrefillProgress`), then decode loop (emit `Token`), `ensureActive()` between every batch and token, so a stop lands within one batch or one token. After a stop the KV cache is cleared; the model stays loaded.
+- UTF-8: tokens come out as bytes and go through `Utf8StreamDecoder`.
+- Chat template: llama.cpp's built-in template from the GGUF.
 
-**Answer a question (`AskQuestionUseCase`):**
-1. Embed the question (with the query prefix the embedding model expects, if any).
-2. Vector top-20 by dot product + FTS top-20 by BM25-style rank; fuse with RRF (k = 60); take top `k` (default 4).
-3. If the best vector score is below a threshold (tuned in week 2 on a small test set) and FTS found nothing, answer "I couldn't find this in your documents" without calling the LLM.
-4. Build the prompt within the token budget (below), using exact `countTokens`; drop the lowest-ranked chunk until it fits.
-5. Stream the answer; save the message with the IDs of the chunks used, which become the source chips.
+### 5.5 RAG pipeline (common code)
+**Ingest** (Android: WorkManager worker; iOS: foreground with progress, plus `BGProcessingTask` to finish leftovers): copy picked file into app storage, SHA-256 (skip duplicates), extract text per page (`TextExtractor` actual), clean (whitespace, hyphenation, repeated headers/footers), chunk (~250 tokens est. as chars/4, ~15% overlap, never across pages), embed in batches, store vectors, insert FTS, mark Ready. Checks the document still exists between batches.
 
-**Token budget (2048 context):**
+**Answer** (`AskQuestionUseCase`): embed question; vector top-20 + FTS top-20; RRF (k = 60); top k = 4; if best vector score < threshold (start 0.35, tuned) and no FTS hit → "I couldn't find this in your documents." without calling the LLM; build prompt within budget using exact `countTokens`; stream; save message with source chunk IDs.
 
-| Part | Tokens (approx.) |
-|---|---|
-| System prompt (answer only from sources, say when not found, cite as [1], [2]) | ~120 |
-| Retrieved chunks: 4 x ~250 | ~1000 |
-| Previous exchange (optional, trimmed) | ~0–200 |
-| Question | ~50–100 |
-| Reserved for the answer (`maxTokens`) | ~400–512 |
-
-On this CPU the prefill of ~1,200 prompt tokens is expected to dominate the wait. That is why k, chunk size and history are settings measured on the Benchmark screen, and why the UI shows prefill progress. Prefix caching of the fixed system prompt in the KV cache is a later optimisation (section 9).
+**Token budget (2048):** system ~120, chunks 4 x ~250 ≈ 1000, previous exchange 0–200, question 50–100, answer reserve 400–512.
 
 ---
 
-## 6. Data model (Room, `:core-database`)
+## 6. Data model (Room KMP, `core-database`)
+
+Same tables as v1:
 
 ```
-documents        id PK, title, kind (PDF|TEXT|NOTE), localPath, sha256 UNIQUE, sizeBytes,
-                 pageCount, status (IMPORTING|INDEXING|READY|NO_TEXT|FAILED), errorMessage,
-                 embeddingModelId, chunkCount, createdAt, updatedAt
-chunks           id PK, documentId FK→documents ON DELETE CASCADE, ordinal, page (nullable),
-                 text, charCount, INDEX(documentId)
-chunk_vectors    chunkId PK FK→chunks ON DELETE CASCADE, modelId, dims, vector BLOB (float32 LE, L2-normalised)
-chunks_fts       FTS4, contentEntity = chunks (text)
-conversations    id PK, title, documentScopeId (nullable FK), createdAt, updatedAt
-messages         id PK, conversationId FK CASCADE, role (USER|ASSISTANT), text, createdAt,
-                 finishReason, modelId, promptTokens, generatedTokens, ttftMs, decodeMs
-message_sources  messageId FK CASCADE, chunkId FK (SET NULL on delete), rank, score, PK(messageId, rank)
-models           id PK (catalog id), kind (CHAT|EMBEDDING), fileName, sizeBytes, sha256,
+documents        id, title, kind (PDF|TEXT|NOTE), localPath, sha256 UNIQUE, sizeBytes, pageCount,
+                 status (IMPORTING|INDEXING|READY|NO_TEXT|FAILED), errorMessage, embeddingModelId,
+                 chunkCount, createdAt, updatedAt
+chunks           id, documentId FK CASCADE, ordinal, page (nullable), text, charCount, INDEX(documentId)
+chunk_vectors    chunkId PK FK CASCADE, modelId, dims, vector BLOB (float32 LE, L2-normalised)
+chunks_fts       FTS4, contentEntity = chunks (text)       -- verify on iOS (§3.4)
+conversations    id, title, documentScopeId (nullable), createdAt, updatedAt
+messages         id, conversationId FK CASCADE, role, text, createdAt, finishReason, modelId,
+                 promptTokens, generatedTokens, ttftMs, decodeMs
+message_sources  messageId FK CASCADE, chunkId FK SET NULL, rank, score, PK(messageId, rank)
+models           id (catalog id), kind (CHAT|EMBEDDING), fileName, sizeBytes, sha256,
                  state (NOT_DOWNLOADED|DOWNLOADING|PAUSED|VERIFYING|READY|FAILED), downloadedBytes, localPath
-benchmark_runs   id PK, createdAt, appVersion, llamaCppCommit, deviceModel, socModel, androidSdk, totalRamMb,
-                 modelId, quant, threads, contextSize, promptTokens, genTokens,
-                 loadMs, ttftMs, prefillTokPerSec, genTokPerSec, peakRssMb, retrievalMs, chunkCount, notes
+benchmark_runs   id, createdAt, platform (ANDROID|IOS), appVersion, llamaCppCommit, deviceModel, chip,
+                 osVersion, totalRamMb, modelId, quant, threads, gpuLayers, contextSize, promptTokens,
+                 genTokens, loadMs, ttftMs, prefillTokPerSec, genTokPerSec, peakMemoryMb, memoryMetric,
+                 retrievalMs, chunkCount, thermalNote, notes
 ```
 
-- Vectors are stored with their `modelId`. Changing the embedding model marks documents as needing re-index; mixing vectors from different models is never allowed.
-- The model catalog itself (URLs, sizes, checksums, licences) lives in code (`ModelCatalog.kt`), not the database; the `models` table only tracks local state.
-- Settings in DataStore (Preferences).
+- Database builder is `expect`/`actual` (Android: `Context.getDatabasePath`; iOS: Application Support path via `NSFileManager`), always with `BundledSQLiteDriver` so SQLite (and FTS) is the same on both platforms.
+- Vector BLOB conversion in common code (manual little-endian packing, no `java.nio`).
+- Settings: DataStore (KMP) Preferences.
+- Model catalog (URLs, sizes, SHA-256, licences) lives in code, not the database.
 
 ---
 
-## 7. Model download manager (`:modelmanager`)
+## 7. Platform services (the parts that differ)
 
-- **Catalog entries** pin everything: Hugging Face repo, **commit revision** (not `main`, so the file cannot change under us), file name, exact size, SHA-256 (copied from the Hugging Face file page's LFS info during implementation, never made up), licence name and URL.
-- **DownloadWorker** (`CoroutineWorker`, unique work per model, `setForeground` with a progress notification, `foregroundServiceType="dataSync"`). Constraints: network connected; unmetered when "Wi-Fi only" is on (default on).
-- **Storage check** before starting and before resuming: `StatFs` on the files dir must have remaining bytes + 500 MB margin; otherwise fail with "Need X GB free".
-- **Resumable:** writes to `<name>.part`; on retry sends `Range: bytes=<partSize>-`; accepts `206`; if the server replies `200`, restarts from zero. Progress saved to the `models` row (throttled).
-- **Verify:** stream SHA-256 over the finished file (on `Dispatchers.IO`, state VERIFYING); mismatch deletes the file and fails clearly. Then atomic rename `.part` → final name, state READY.
-- **HTTP client:** `HttpURLConnection` (no new dependency), follows the Hugging Face CDN redirect, sets a generic User-Agent.
-- **Network is used only here.** No other code path opens a connection. A unit test/lint check greps that no other module references `java.net`/`HttpURLConnection`.
+The rule: **what to do lives in common code; how the OS triggers or runs it is platform code behind an interface**, bound by Koin.
 
----
+| Need | Common interface | Android (`androidMain`) | iOS (`iosMain`, Apple frameworks) |
+|---|---|---|---|
+| Model download | `ModelDownloadScheduler`, `ModelInstaller` (verify, rename, update DB) | WorkManager `CoroutineWorker`, foreground `dataSync`, `HttpURLConnection` with `Range` resume | `NSURLSession` **background** configuration; resume data on failure; delegate hands file to `ModelInstaller` |
+| Document indexing | `IngestScheduler` → `IngestPipeline` | WorkManager worker | Runs while app is open (progress shown); `BGProcessingTask` (BackgroundTasks) finishes leftovers when iOS allows |
+| PDF text | `TextExtractor` | PdfBox-Android | PDFKit |
+| File picker | `DocumentPicker` | `ActivityResultContracts.OpenDocument` (SAF) | `UIDocumentPickerViewController` |
+| App files | `AppPaths` | `filesDir` | Application Support via `NSFileManager`; model files marked `NSURLIsExcludedFromBackupKey` |
+| Free space | `StorageInfo` | `StatFs` | `volumeAvailableCapacityForImportantUsageKey` |
+| SHA-256 | `Sha256` | `MessageDigest` | CommonCrypto `CC_SHA256` |
+| Memory | `MemoryInfo`, `MemoryPressureMonitor: Flow<Unit>` | `ActivityManager.MemoryInfo`, `onTrimMemory` | `os_proc_available_memory()`, memory-warning notification |
+| Peak memory (benchmark) | `MemorySampler` | `/proc/self/status` `VmRSS` | `task_info` `phys_footprint` |
+| Connectivity (Wi-Fi only) | `ConnectivityMonitor: Flow<Boolean>` | `ConnectivityManager.NetworkCallback` | Network framework `NWPathMonitor` |
+| Device info | `DeviceInfo` | `Build.MODEL`, `Build.SOC_MODEL` | `sysctlbyname("hw.machine")`, `UIDevice` |
+| Thermal | `ThermalInfo` | battery temperature (`BatteryManager`) | `NSProcessInfo.thermalState` |
+| Share CSV | `Sharer` | `Intent.ACTION_SEND` | `UIActivityViewController` |
 
-## 8. Benchmark method (`:feature-benchmark`)
+Generation (answering) runs only while the app is in the foreground on both platforms. iOS would suspend it anyway; Android follows the same rule for consistency. On process death or suspension the partial answer is saved as `Cancelled`.
 
-Numbers are only meaningful if the method is fixed and written down. The screen shows the method next to the results.
-
-- Preconditions shown to the user: charger state and battery temperature recorded (`BatteryManager`), app in foreground, run starts after a 5-second idle.
-- **Load time:** wall clock around `load()` (cold: first load after app start; noted).
-- **Prompt processing:** a fixed prompt (versioned text in the app, e.g. "bench-prompt-v1") tokenised to a known length (~512 tokens); prefill time from native timings → prompt tokens/sec.
-- **Time to first token:** from `generate()` call to first `Token` event, including prefill.
-- **Generation speed:** 128 tokens, greedy sampling, fixed seed, ignore end-of-text; tokens/sec over the decode phase.
-- **Peak memory:** sample `VmRSS` from `/proc/self/status` every 100 ms during the run; record the maximum (labelled "peak RSS, sampled"). Also record `ActivityManager.MemoryInfo.availMem` before/after.
-- **Retrieval time:** median of 20 searches over the current library, with chunk count recorded.
-- Each config is run 3 times; the screen shows the median and all three values. Thread sweep option (1, 2, 4, 6, 8) to find the best setting for this SoC.
-- Results are only ever reported with the device and settings attached. The README's performance table is filled from exported runs, with the export file committed.
+**Network is used only by `ModelDownloadScheduler` implementations.** A JVM test scans sources and fails if `java.net`, `HttpURLConnection`, `NSURLSession` or similar appear outside `modelmanager`.
 
 ---
 
-## 9. Risks and how they are handled
+## 8. Model download details (`modelmanager`)
 
-| Risk | Likelihood / impact | Mitigation |
+- Catalog entries pin: Hugging Face repo, **commit revision**, file name, exact size, SHA-256 (copied from the HF file page during implementation, never typed from memory), licence, `minRamMb`, `queryPrefix` for embedding models.
+- Storage check before start/resume: free ≥ remaining bytes + 500 MB.
+- Android: `.part` file + `Range: bytes=n-`; `206` resumes, `200` restarts; unmetered constraint when Wi-Fi-only is on (default).
+- iOS: background `NSURLSession`; on interruption keep `resumeData` and resume; `allowsCellularAccess = false` when Wi-Fi-only; the OS may finish the download while the app is suspended and relaunch it to deliver the file (`handleEventsForBackgroundURLSession`).
+- Both: stream SHA-256 over the finished file (state VERIFYING); mismatch deletes it; atomic move to the final name; state READY.
+
+---
+
+## 9. Benchmark method
+
+Fixed and shown next to results:
+- Fixed prompt `bench-prompt-v1` (~512 tokens), 128 generated tokens, greedy, fixed seed, ignore end-of-text.
+- Load time; time to first token; prefill tokens/sec; generation tokens/sec; retrieval time (median of 20 searches, chunk count recorded).
+- Peak memory: Android = sampled `VmRSS` max ("peak RSS, sampled"); iOS = sampled `phys_footprint` max ("peak footprint, sampled"). Different metrics, labelled as such; never compared as if identical.
+- 3 runs per config, median plus raw values. Android thread sweep (1, 2, 4, 6, 8). iOS GPU on/off comparison.
+- Recorded: platform, device, chip, OS, app version, llama.cpp commit, model, quant, threads, GPU layers, context, battery/thermal state.
+- README and store text use only numbers from committed CSV exports, with device and date.
+
+---
+
+## 10. Risks
+
+| Risk | Impact | Mitigation |
 |---|---|---|
-| Prefill is too slow on the T7250, so the wait for the first token feels broken | High / high | Measure in week 1 before building UI on top. Levers: 0.5B model, Q4_0 repacking, smaller k and chunks, no history, thread tuning, prefill progress UI. If still too slow, the default becomes 0.5B and the README says so honestly. |
-| App killed in background during long generation or indexing (6 GB phone, Android LMK) | Medium / medium | Indexing runs in WorkManager. Generation runs only while the chat screen is visible; on process death the partial answer is saved with `finishReason = Cancelled`. |
-| Native crash takes down the app | Medium / high | Thin JNI layer, error codes not exceptions, RAM check before load, instrumented smoke tests on the phone, test with corrupt/truncated GGUF. |
-| Stop button does not stop quickly during prefill | Medium / medium | Native atomic stop flag checked between prefill batches; tested with an instrumented test that cancels mid-prefill. |
-| Garbled text (emoji, non-Latin scripts) from split tokens | High if ignored / medium | Byte-level token output + streaming UTF-8 decoder; unit test with split multi-byte sequences. |
-| Small model ignores sources or invents answers | High / medium | Strict system prompt, "not found" threshold that skips the LLM, sources always shown, small evaluation set (20 questions over 3 public-domain PDFs) checked by hand each week. No accuracy percentage is claimed publicly. |
-| Model licence problems | Low with Qwen2.5 / high if wrong | Default models are Apache 2.0. Licence shown in the Models screen. Gemma excluded from v1 until its terms are reviewed. |
-| Hugging Face URL or file changes | Low / medium | Pin commit revision; verify SHA-256; clear error if the download fails. |
-| PdfBox-Android is slow or memory-heavy on large PDFs | Medium / medium | Extract page by page in the worker; cap at a page limit in v1 (e.g. 500 pages, shown to the user); measure on a large PDF in week 2. |
-| Scanned PDFs give no text | Certain for some files / low | Detect near-empty text; status "No text found"; OCR listed as future work. |
-| NDK build of llama.cpp is slow or runs out of memory on the 8 GB Mac | Medium / medium | arm64 only, limit CMake/Ninja jobs, low Gradle heap, build native once and rely on incremental builds. |
-| Google Play policy for generative AI apps (user reporting of offensive output) and data-safety form | Certain before release / medium | Add a "Report this answer" action (opens an email draft with the answer text only after the user confirms) before release; data-safety form: no data collected. To be checked against current Play policy text at release time. |
-| CPU feature assumptions wrong (no dot-product) | Low / medium | Check `/proc/cpuinfo` on day 1; fall back to plain ARMv8-A build. |
-| Thermal throttling skews benchmarks | High / low | Record battery temperature; 3 runs with median; note in the method. |
+| Prefill too slow on the T7250 | High | Week-1 measurement gate; 0.5B default, Q4_0 repack, smaller k, prefill progress UI. Honest README. |
+| **iOS memory kills (jetsam)** with a 1 GB model | High | Check `os_proc_available_memory()` before load; unload on memory warning; recommend model by RAM; evaluate the increased-memory-limit entitlement only with measurements. |
+| **Room `@Fts4` not working on iOS** | Medium | Verify in week 1; fallback raw-SQL FTS table; last resort vector-only on iOS (documented). |
+| **cinterop / XCFramework / Metal setup issues** | Medium | Use llama.cpp's own `build-xcframework.sh`; spike in week 2 before building iOS features; simulator CPU-only, device for Metal. |
+| **Xcode not installed; 23 GB free disk on the Mac** | Blocks iOS | Owner frees ~15 GB and installs Xcode before week 2. Android work continues meanwhile. |
+| **8 GB RAM Mac** running Gradle + Xcode + emulator/simulator | Medium | One heavy tool at a time; real devices instead of emulator/simulator where possible; low Gradle heap. |
+| iOS background limits (downloads/indexing) | Medium | Background `NSURLSession` for downloads; indexing in foreground with progress + `BGProcessingTask`; UX says "keep the app open while indexing" on iOS. |
+| Native crash takes down the app | High | Thin native layer, error codes, memory check before load, corrupt-file tests on both platforms. |
+| Stop button slow during prefill | Medium | Cancellation checked between prefill batches in shared Kotlin; tested on both platforms. |
+| Garbled text from split UTF-8 tokens | Medium | Pure-Kotlin streaming decoder + tests (done in common code). |
+| Small model invents answers | Medium | Strict prompt, "not found" threshold, sources always shown, 20-question eval set per platform; no public accuracy claims. |
+| Model licences | High if wrong | Apache 2.0 defaults; licence in Models screen; Gemma excluded. |
+| Hugging Face file changes | Medium | Pinned revision + SHA-256. |
+| KMP library maturity (Compose Multiplatform on iOS, Room KMP, DataStore KMP) | Medium | Use stable releases only; record versions; keep platform escape hatches (`expect`/`actual`). |
+| Store policies: Play generative-AI rules + Data Safety; Apple App Review + privacy labels + privacy manifest | Certain before release | "Report this answer" (user-confirmed email draft); no data collected; `PrivacyInfo.xcprivacy`; re-check current policy text at release. |
+| Apple signing | Low for dev | Free Apple ID for running on the owner's iPhone (7-day profiles); paid Developer Program only when TestFlight/App Store is needed. |
+| Thermal throttling skews benchmarks | Low | Record thermal state; 3 runs; median. |
 
 ---
 
-## 10. Testing approach
+## 11. Testing approach
 
-- **JVM unit tests (most logic):** chunker (boundaries, overlap, page tagging), vector index top-k vs. a naive reference, RRF fusion, prompt token budget trimming, UTF-8 streaming decoder, download resume logic (fake HTTP), SHA-256 verify, ViewModels with fake engines (streaming, stop, error states).
-- **Instrumented tests on the phone:** Room DAOs and FTS queries; PdfBox extraction on sample PDFs in `androidTest` assets; native smoke test (load model from `/data/local/tmp`, pushed by adb; skipped if missing), generate 8 tokens, cancel mid-prefill, unload and reload.
-- **Manual eval set:** 20 questions over 3 public-domain PDFs with expected source pages; results noted in `docs/eval.md` each week.
-- **Release checks:** airplane-mode run-through; `lintDebug`; check that only `:modelmanager` touches the network.
+- **commonTest (runs on JVM and iOS simulator):** chunker, vector index vs naive, RRF, prompt budget, UTF-8 decoder, vector BLOB packing, use case with fakes, ViewModels (Turbine), download state machine with fake transport, deep-link-free navigation logic.
+- **androidUnitTest / androidInstrumentedTest (on the T7250):** Room DAOs + FTS, PdfBox extraction, JNI smoke tests (load, generate, cancel mid-prefill, corrupt file), WorkManager download with a local test server or fake.
+- **iosTest (simulator) + manual device checks:** Room + FTS on iOS, PDFKit extraction, cinterop smoke tests (CPU on simulator), memory-warning handling; Metal and benchmark numbers on the real iPhone only.
+- **Manual eval set:** 20 questions over 3 public-domain PDFs, both platforms, results in `docs/eval.md`.
+- **Release checks:** airplane mode on both phones; `lintDebug`; network-isolation test; Xcode archive builds.
 
 ---
 
-## 11. Left to the builder (calls made in this design, open to change)
+## 12. Left to the builder (calls made in this design)
 
-- Exact chunk size, overlap, k and similarity threshold: starting values above, tuned with the eval set.
-- Q4_0 vs Q4_K_M default: decided by the week-1 benchmark.
-- `bge-small-en-v1.5` vs `all-MiniLM-L6-v2`: pick the one that loads and embeds correctly via llama.cpp and scores better on the eval set; record which in `docs/BUILD-NOTES.md`.
-- Default thread count: from the thread sweep on the T7250 (likely around the big-core count plus some little cores, but measured, not assumed).
-- minSdk: 28 proposed (arm64 phones of the last several years); confirm nothing in PdfBox-Android or WorkManager needs higher.
-- UI polish level and app icon: kept simple in v1.
+- Exact chunk size, overlap, k, similarity threshold: tuned with the eval set.
+- Q4_0 vs Q4_K_M per platform; default threads (Android) and GPU layers (iOS): by measurement.
+- Embedding model: whichever loads correctly via llama.cpp on both platforms and scores better.
+- Koin vs manual DI: Koin chosen (common in KMP, Hilt is Android-only).
+- Versions of Kotlin, Compose Multiplatform, Room KMP, Koin, DataStore: latest stable at the KMP conversion task, recorded in `BUILD-NOTES.md` (Renewly's versions are too old for Room KMP).
+- iPhone model and its RAM: to be recorded; sets the iOS default model.
+- Swift kept to the app entry point; if a Kotlin call into an Apple API is awkward, a small Swift helper exposed to Kotlin is acceptable and noted.
 
-## 12. Later (not v1)
-- Prefix KV-cache reuse for the system prompt; save/restore KV state per document.
-- MediaPipe/LiteRT engine as a second `InferenceEngine` implementation, compared on the Benchmark screen.
-- OCR for scanned PDFs (ML Kit text recognition runs on device).
-- DOCX/EPUB import; share-to-PocketMind intent.
-- Gemma 3 1B or newer small models after licence review.
-- Shared modules (`:core-designsystem`, `:modelmanager`) extracted for other apps.
+## 13. Later (not v1)
+- Paid tier (iOS first): e.g. larger models on capable iPhones, multiple libraries, export. Needs App Store in-app purchase design; out of scope now.
+- Prefix KV-cache reuse for the system prompt.
+- MediaPipe/LiteRT or Core ML as another `InferenceEngine`.
+- OCR (ML Kit on Android, Vision framework on iOS).
+- One SwiftUI screen as an iOS learning step.
+- DOCX/EPUB import; share-to-PocketMind on both platforms.
+- Desktop target (Compose Multiplatform runs on desktop JVM) as a demo.
