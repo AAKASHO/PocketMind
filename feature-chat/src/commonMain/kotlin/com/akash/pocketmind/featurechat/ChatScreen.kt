@@ -90,8 +90,10 @@ fun ChatScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (messages.isEmpty() && state.live == null) {
                 EmptyState(
-                    title = "Ask about your documents",
-                    body = "Answers come only from the PDFs and notes in your Library, and everything stays on this phone.",
+                    title = "Ask anything",
+                    body = "Chat, summarise, rewrite or brainstorm. When your Library has a matching PDF or note, " +
+                        "the answer uses it and shows the source. Everything stays on this phone. " +
+                        "Answers come from a small on-phone model and can be wrong.",
                 )
             } else {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -125,7 +127,7 @@ fun ChatScreen(
                 value = state.input,
                 onValueChange = viewModel::onInputChange,
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Ask a question…") },
+                placeholder = { Text("Ask anything…") },
                 maxLines = 4,
             )
             Spacer(Modifier.padding(4.dp))

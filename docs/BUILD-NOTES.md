@@ -119,3 +119,13 @@ Device: POCO M4 5G (MediaTek MT6833, Android 14), a second test phone (not the T
 - **Root cause:** the chat always sent the previous question and answer with each new question (design §4.2 says this is optional and off by default). The first question in that chat was asked before any document existed and correctly got "not found"; from then on every prompt carried that refusal as the previous answer, and the 0.5B model copied it.
 - **Fix:** new setting `includePreviousExchange` (default **off**, Settings → Answers, persisted in DataStore). Even when on, a "not found" answer is never sent back as context.
 - **Tests:** `ChatViewModelTest.previousExchange_isNotSentByDefault`, `previousExchange_whenEnabled_neverCarriesANotFoundAnswer` (failed before the fix, pass now). All unit tests green; debug APK installed on the POCO M4 5G. On-device confirmation by the owner pending.
+
+## 2026-12-08 — General assistant instead of document-only (owner's request)
+
+Owner: "Remove those, keep it general; the user should be able to do multiple things with this."
+- System prompt is now general (help with anything; use and cite document sources when relevant; say when sources don't cover it or when unsure). The fixed "I couldn't find this in your documents." reply and the not-found gate are gone.
+- `AskQuestionUseCase`: search runs only if something is indexed (`Retriever.hasContent()`); passages are added when one document is selected, or in all-documents scope when best cosine ≥ 0.5 or a keyword matched. 0.5 is provisional, from the first device test (resume: related questions 0.52–0.63, "yo" 0.50); tune with the eval set.
+- With an empty library only the chat model is needed (search model not loaded).
+- Follow-ups: `includePreviousExchange` now defaults to **on**. Old fixed "not found" answers are still never sent back as context. Note: a phone that saved this setting as off with the previous build keeps it off until toggled in Settings → Answers.
+- Chat screen: "Ask anything" empty state and placeholder, with a note that the small on-phone model can be wrong. Status shows "Thinking… n%" when no sources are used.
+- Tests: rag `AskQuestionUseCaseTest` (general answer without sources, scoped document always uses passages, no search model skips search, system prompt not document-only), `ChatViewModelTest` (general answer without sources, empty library doesn't load the search model, follow-ups on by default, off sends only the question, old not-found answer never resent). All unit tests green.

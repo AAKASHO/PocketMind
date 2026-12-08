@@ -10,8 +10,8 @@ data class AppSettings(
     val temperature: Float = 0.2f,
     val wifiOnlyDownloads: Boolean = true,
     val answerLength: AnswerLength = AnswerLength.MEDIUM,
-    /** Send the previous question and answer with a new question (design §4.2). Off by default: small models copy it. */
-    val includePreviousExchange: Boolean = false,
+    /** Send the previous question and answer with a new one, so follow-ups work (design §4.2). */
+    val includePreviousExchange: Boolean = true,
     val activeChatModelId: String? = null,
     val activeEmbeddingModelId: String? = null,
     val firstRunDone: Boolean = false,

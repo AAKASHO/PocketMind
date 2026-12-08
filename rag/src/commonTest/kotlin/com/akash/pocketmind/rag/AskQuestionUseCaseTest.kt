@@ -44,11 +44,35 @@ class AskQuestionUseCaseTest {
     }
 
     @Test
-    fun noRelevantContent_answersNotFound_withoutCallingLlm() = runTest {
+    fun noRelevantContent_answersGenerally_withoutSources() = runTest {
         val (ask, engine, _) = setup(floatArrayOf(-0.7f, -0.7f))
         val events = ask("weather?", AskOptions("emb", null, params)).toList()
-        assertEquals(PromptBuilder.NOT_FOUND, assertIs<AnswerEvent.NotFound>(events.last()).message)
-        assertEquals(0, engine.generateCalls)
+        assertTrue(events.none { it is AnswerEvent.Sources })
+        assertIs<AnswerEvent.Finished>(events.last())
+        assertEquals(1, engine.generateCalls)
+        assertEquals("weather?", engine.lastRequest!!.messages.last().content)
+    }
+
+    @Test
+    fun scopedToOneDocument_alwaysUsesItsPassages() = runTest {
+        val (ask, engine, _) = setup(floatArrayOf(-0.7f, -0.7f))
+        val events = ask("weather?", AskOptions("emb", documentScopeId = 1, sampling = params)).toList()
+        assertTrue(events.filterIsInstance<AnswerEvent.Sources>().single().hits.isNotEmpty())
+        assertTrue(engine.lastRequest!!.messages.last().content.contains("Sources:"))
+    }
+
+    @Test
+    fun noSearchModel_skipsSearch_andStillAnswers() = runTest {
+        val (ask, engine, _) = setup(floatArrayOf(0.9f, 0.1f))
+        val events = ask("how to reset?", AskOptions(null, null, params)).toList()
+        assertTrue(events.none { it is AnswerEvent.Sources })
+        assertEquals("how to reset?", engine.lastRequest!!.messages.last().content)
+    }
+
+    @Test
+    fun systemPrompt_isGeneral_notDocumentOnly() {
+        assertTrue(!PromptBuilder.SYSTEM_PROMPT.contains("reply exactly"))
+        assertTrue(!PromptBuilder.SYSTEM_PROMPT.contains("Do not use outside knowledge"))
     }
 
     @Test

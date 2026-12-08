@@ -16,22 +16,27 @@ sealed interface AnswerEvent {
     data class ReadingSources(val done: Int, val total: Int) : AnswerEvent
     data class Token(val text: String) : AnswerEvent
     data class Finished(val reason: FinishReason, val stats: GenerationStats?) : AnswerEvent
-    /** Nothing relevant was found; the LLM was not called. */
-    data class NotFound(val message: String) : AnswerEvent
 }
 
 data class AskOptions(
-    val embeddingModelId: String,
+    /** Search model, or null to skip document search (empty library / general chat). */
+    val embeddingModelId: String?,
+    /** One document to talk to (its passages are always used), or null for all documents. */
     val documentScopeId: Long?,
     val sampling: SamplingParams,
     val previousExchange: Pair<String, String>? = null,
     val topK: Int = 4,
-    /** Best cosine below this and no keyword hit → "not found" (tuned with the eval set). */
-    val threshold: Float = 0.35f,
+    /**
+     * All-documents scope: passages are added only if the best cosine reaches this or a keyword
+     * matched; otherwise it is a plain chat answer. Provisional: on the first device test (resume,
+     * bge-small) related questions scored 0.52–0.63 and "yo" 0.50; tune with the eval set.
+     */
+    val relevance: Float = 0.5f,
 )
 
 /**
- * Embed question → hybrid search → threshold check → grounded prompt within budget → stream.
+ * General assistant with optional grounding: search the user's documents (if any), add the
+ * relevant passages as numbered sources, otherwise answer as a normal chat. Then stream.
  * Cancelling the collector stops generation (Stop button). Design §5.5.
  */
 class AskQuestionUseCase(
@@ -40,15 +45,16 @@ class AskQuestionUseCase(
     private val contextSize: Int = 2048,
 ) {
     operator fun invoke(question: String, options: AskOptions): Flow<AnswerEvent> = flow {
-        emit(AnswerEvent.Searching)
-        val result = retriever.retrieve(question, options.embeddingModelId, options.documentScopeId, options.topK)
-        if (result.hits.isEmpty() || (result.bestVectorScore < options.threshold && result.keywordHitCount == 0)) {
-            emit(AnswerEvent.NotFound(PromptBuilder.NOT_FOUND))
-            return@flow
-        }
+        val hits = options.embeddingModelId?.let { modelId ->
+            emit(AnswerEvent.Searching)
+            val result = retriever.retrieve(question, modelId, options.documentScopeId, options.topK)
+            val relevant = options.documentScopeId != null ||
+                result.bestVectorScore >= options.relevance || result.keywordHitCount > 0
+            if (relevant) result.hits else emptyList()
+        }.orEmpty()
         val prompt = PromptBuilder(contextSize) { engine.countTokens(it) }
-            .build(question, result.hits, options.sampling.maxTokens, options.previousExchange)
-        emit(AnswerEvent.Sources(prompt.usedChunks))
+            .build(question, hits, options.sampling.maxTokens, options.previousExchange)
+        if (prompt.usedChunks.isNotEmpty()) emit(AnswerEvent.Sources(prompt.usedChunks))
         engine.generate(prompt.request, options.sampling).collect { event ->
             when (event) {
                 is GenerationEvent.PrefillProgress -> emit(AnswerEvent.ReadingSources(event.done, event.total))

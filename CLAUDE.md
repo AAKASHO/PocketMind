@@ -1,7 +1,7 @@
 # PocketMind: instructions for Claude Code
 
 ## What this is
-- PocketMind (working name): an offline assistant for **Android and iOS** that answers questions over the user's own PDFs and notes, using an LLM and an embedding model that run **on the phone** (local RAG with llama.cpp).
+- PocketMind (working name): a general offline AI assistant for **Android and iOS** (chat, summarise, rewrite, brainstorm) that can also answer from the user's own PDFs and notes, using an LLM and an embedding model that run **on the phone** (local RAG with llama.cpp).
 - Owner: Akash, Android developer (SDE-1; Kotlin, Compose, Hilt, Room). Goal: flagship resume project for Android/mobile roles at startups and AI companies. New to Kotlin Multiplatform and iOS, and wants to learn both through this project.
 - Separate from the owner's other app, Renewly (`~/Documents/Renewly`). **Never modify anything in Renewly.** Reading it for reference (e.g. versions) is fine.
 

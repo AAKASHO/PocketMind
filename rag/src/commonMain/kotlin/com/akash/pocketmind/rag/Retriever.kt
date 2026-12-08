@@ -36,6 +36,9 @@ class Retriever(
         return RetrievalResult(hits, vectorTop.firstOrNull()?.second ?: 0f, keywordTop.size)
     }
 
+    /** True if any document has been indexed, i.e. a search can find something. */
+    suspend fun hasContent(): Boolean = chunks.totalChunkCount() > 0
+
     /** Forget the cached index (after a document is added or deleted). */
     suspend fun invalidate() = mutex.withLock { cacheKey = null }
 

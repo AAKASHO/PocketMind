@@ -2,6 +2,7 @@ package com.akash.pocketmind.featurechat
 
 import app.cash.turbine.test
 import com.akash.pocketmind.coremodel.AppSettings
+import com.akash.pocketmind.coremodel.Message
 import com.akash.pocketmind.coremodel.ModelSessions
 import com.akash.pocketmind.coremodel.NewChunk
 import com.akash.pocketmind.coremodel.ReadyChat
@@ -76,22 +77,30 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun previousExchange_isNotSentByDefault() = runTest(dispatcher) {
+    fun previousExchange_isSentByDefault_forFollowUps() = runTest(dispatcher) {
         val vm = viewModel()
         ask(vm, "How do I reset it?")
         ask(vm, "How do I reset it?")
-        val roles = engine.lastRequest!!.messages.map { it.role }
-        assertEquals(listOf(Role.System, Role.User), roles)
+        assertEquals(listOf(Role.System, Role.User, Role.Assistant, Role.User), engine.lastRequest!!.messages.map { it.role })
     }
 
     @Test
-    fun previousExchange_whenEnabled_neverCarriesANotFoundAnswer() = runTest(dispatcher) {
-        val vm = viewModel(AppSettings(includePreviousExchange = true))
-        ask(vm, "Weather?") // nothing relevant -> "I couldn't find this in your documents."
+    fun previousExchange_off_sendsOnlyTheQuestion() = runTest(dispatcher) {
+        val vm = viewModel(AppSettings(includePreviousExchange = false))
+        ask(vm, "How do I reset it?")
         ask(vm, "How do I reset it?")
         assertEquals(listOf(Role.System, Role.User), engine.lastRequest!!.messages.map { it.role })
+    }
+
+    @Test
+    fun oldNotFoundAnswer_isNeverSentBack() = runTest(dispatcher) {
+        val vm = viewModel()
+        val id = conversations.createConversation("old", null)
+        conversations.addMessage(Message(0, id, Role.User, "hey", 1, null, null, null, null, null, null))
+        conversations.addMessage(Message(0, id, Role.Assistant, PromptBuilder.NOT_FOUND, 2, FinishReason.EndOfText, null, null, null, null, null))
+        vm.openConversation(conversations.observeConversations().first().single { it.id == id })
         ask(vm, "How do I reset it?")
-        assertEquals(listOf(Role.System, Role.User, Role.Assistant, Role.User), engine.lastRequest!!.messages.map { it.role })
+        assertEquals(listOf(Role.System, Role.User), engine.lastRequest!!.messages.map { it.role })
     }
 
     @Test
@@ -142,13 +151,25 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun notFound_isSaved_withoutCallingLlm() = runTest(dispatcher) {
+    fun unrelatedQuestion_getsGeneralAnswer_withoutSources() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onInputChange("Weather?")
-        vm.send()
-        advanceUntilIdle()
-        assertEquals(PromptBuilder.NOT_FOUND, conversations.messages.value.values.last().text)
-        assertEquals(0, engine.generateCalls)
+        ask(vm, "Weather?")
+        val answer = conversations.messages.value.values.last()
+        assertEquals("Hold the pin [1].", answer.text)
+        assertEquals(1, engine.generateCalls)
+        assertTrue(conversations.sources.value[answer.id].isNullOrEmpty())
+    }
+
+    @Test
+    fun emptyLibrary_answersWithoutLoadingSearchModel() = runTest(dispatcher) {
+        var embedderLoads = 0
+        val noSearch = object : ModelSessions by sessions {
+            override suspend fun embedder(): ReadyEmbedder { embedderLoads++; throw ModelLoadException("no search model") }
+        }
+        val vm = ChatViewModel(noSearch, Retriever(chunks, embedder), conversations, InMemoryDocumentRepository(chunks), InMemorySettingsRepository())
+        ask(vm, "Write a haiku about rain")
+        assertEquals(0, embedderLoads)
+        assertEquals("Hold the pin [1].", conversations.messages.value.values.last().text)
     }
 
     @Test

@@ -1,6 +1,6 @@
 # PocketMind
 
-An offline assistant for **Android and iOS** that answers questions about your own PDFs and notes.
+A general offline AI assistant for **Android and iOS**: chat, summarise, rewrite and brainstorm, and get answers from your own PDFs and notes.
 The language model and the search model both run **on the phone** (llama.cpp); nothing you import
 ever leaves the device. One Kotlin Multiplatform codebase with a shared Compose UI.
 
@@ -10,7 +10,7 @@ ever leaves the device. One Kotlin Multiplatform codebase with a shared Compose 
 
 ## What it does
 - **Library:** import PDFs and text/Markdown files or write notes. Each is split into passages, embedded and indexed on the phone.
-- **Ask:** answers stream token by token, grounded only in your documents, with source chips ("Manual.pdf, p. 12"). Stop works instantly, even while the model is still reading. If nothing relevant is found it says so instead of guessing.
+- **Chat:** ask anything; answers stream token by token and follow-ups work. When your Library has a relevant passage, the answer uses it and shows source chips ("Manual.pdf, p. 12"); pick one document to talk to it directly. Stop works instantly, even while the model is still reading. Answers come from a small on-phone model and can be wrong.
 - **Models:** download a model once (resumable, storage-checked, SHA-256 verified), then everything works in airplane mode.
 - **Benchmark:** measures load time, time to first token, prompt and generation speed and peak memory on your phone, with history and CSV export.
 
@@ -19,7 +19,7 @@ ever leaves the device. One Kotlin Multiplatform codebase with a shared Compose 
 PDF / note ─► extract text per page ─► clean ─► chunk (~250 tokens) ─► embed (bge-small, llama.cpp)
                                                               └─► Room KMP: chunks + vectors + FTS4
 question ─► embed ─► vector top-20 + keyword top-20 ─► reciprocal rank fusion ─► top 4
-         ─► grounded prompt within 2048 tokens ─► Qwen2.5 (llama.cpp) ─► streamed answer + sources
+         ─► prompt within 2048 tokens (sources only if relevant) ─► Qwen2.5 (llama.cpp) ─► streamed answer
 ```
 - **Shared Kotlin:** streaming/stop loop, RAG, database, downloads logic, all screens.
 - **Android:** llama.cpp via NDK/CMake + a thin JNI bridge; PdfBox-Android; WorkManager.

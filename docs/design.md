@@ -1,6 +1,6 @@
 # PocketMind: design
 
-Working name. An offline assistant for **Android and iOS** that answers questions about the user's own PDFs and notes. The language model and the embedding model both run on the phone. Nothing the user imports ever leaves the device.
+Working name. A general offline AI assistant for **Android and iOS** (chat, summarise, rewrite, brainstorm) that can also answer from the user's own PDFs and notes. The language model and the embedding model both run on the phone. Nothing the user imports ever leaves the device.
 
 Status: design v2 (Kotlin Multiplatform), 2026-12-07. Replaces the Android-only v1 of 2026-12-05. Plan: `docs/plan.md`. Study notes: `docs/concepts.md`.
 
@@ -18,7 +18,7 @@ Status: design v2 (Kotlin Multiplatform), 2026-12-07. Replaces the Android-only 
 
 ### Goals (v1)
 1. Import PDFs (text-based) and plain-text/Markdown notes; type or paste a note in the app.
-2. Ask a question; get an answer streamed token by token, grounded in the user's documents, with the source passages (document + page) shown under the answer.
+2. Ask anything; get an answer streamed token by token. When the user's documents contain relevant passages they are used and shown under the answer (document + page); otherwise it is a normal chat answer. Picking one document in the scope selector means "talk to this document". Follow-up questions work (the previous exchange is sent, setting on by default). *(Changed 2026-12-08 at the owner's request: the app was document-only before.)*
 3. Stop button that halts generation at once and leaves the engine ready for the next question.
 4. Model manager: pick a model, download it once (resumable, storage-checked, checksum-verified), delete it.
 5. Benchmark screen: time to first token, prompt processing speed, generation speed, peak memory. Real measured numbers only, saved with device and settings.
@@ -37,7 +37,7 @@ Status: design v2 (Kotlin Multiplatform), 2026-12-07. Replaces the Android-only 
 ### Anti-goals (failure even if it "works")
 - Any user content sent over the network.
 - Made-up performance numbers anywhere (app, README, store listings, resume). A number appears only if measured on a named device.
-- Answers that hide where they came from. Sources are always shown; "not found" instead of guessing.
+- Answers that hide where they came from. When documents are used, sources are always shown; answers without sources are plain model answers, and the chat says the small on-phone model can be wrong.
 - Crashing or freezing when memory is tight on either platform. A model that does not fit is a clear message, not a native crash or an iOS memory kill.
 - An iOS port that is a second-class citizen: every v1 feature works on both platforms (indexing may run differently, see §7).
 
@@ -208,7 +208,7 @@ class ModelLoadException(message: String) : Exception(message)  // message shown
 ### 5.5 RAG pipeline (common code)
 **Ingest** (Android: WorkManager worker; iOS: foreground with progress, plus `BGProcessingTask` to finish leftovers): copy picked file into app storage, SHA-256 (skip duplicates), extract text per page (`TextExtractor` actual), clean (whitespace, hyphenation, repeated headers/footers), chunk (~250 tokens est. as chars/4, ~15% overlap, never across pages), embed in batches, store vectors, insert FTS, mark Ready. Checks the document still exists between batches.
 
-**Answer** (`AskQuestionUseCase`): embed question; vector top-20 + FTS top-20; RRF (k = 60); top k = 4; if best vector score < threshold (start 0.35, tuned) and no FTS hit → "I couldn't find this in your documents." without calling the LLM; build prompt within budget using exact `countTokens`; stream; save message with source chunk IDs.
+**Answer** (`AskQuestionUseCase`): if nothing is indexed, skip search (only the chat model is needed). Otherwise embed question; vector top-20 + FTS top-20; RRF (k = 60); top k = 4. Passages are added as numbered sources when one document is selected (always), or in all-documents scope when the best vector score ≥ 0.5 (provisional) or a keyword matched; otherwise the question goes to the model as a plain chat message. General system prompt: help with anything, use and cite sources when relevant, say when the sources don't cover it, say when unsure. Build prompt within budget using exact `countTokens`; stream; save message with source chunk IDs. *(Before 2026-12-08 the app refused with a fixed "I couldn't find this in your documents." reply; the 0.5B model copied that refusal from the previous exchange, see BUILD-NOTES.)*
 
 **Token budget (2048):** system ~120, chunks 4 x ~250 ≈ 1000, previous exchange 0–200, question 50–100, answer reserve 400–512.
 
@@ -306,7 +306,7 @@ Fixed and shown next to results:
 | Native crash takes down the app | High | Thin native layer, error codes, memory check before load, corrupt-file tests on both platforms. |
 | Stop button slow during prefill | Medium | Cancellation checked between prefill batches in shared Kotlin; tested on both platforms. |
 | Garbled text from split UTF-8 tokens | Medium | Pure-Kotlin streaming decoder + tests (done in common code). |
-| Small model invents answers | Medium | Strict prompt, "not found" threshold, sources always shown, 20-question eval set per platform; no public accuracy claims. |
+| Small model invents answers | Medium | Documents used as sources when relevant (always shown); in-chat note that the on-phone model can be wrong; 20-question eval set per platform; no public accuracy claims. |
 | Model licences | High if wrong | Apache 2.0 defaults; licence in Models screen; Gemma excluded. |
 | Hugging Face file changes | Medium | Pinned revision + SHA-256. |
 | KMP library maturity (Compose Multiplatform on iOS, Room KMP, DataStore KMP) | Medium | Use stable releases only; record versions; keep platform escape hatches (`expect`/`actual`). |

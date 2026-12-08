@@ -50,19 +50,20 @@ class PromptBuilder(
                 add(ChatMessage(Role.User, previous.first))
                 add(ChatMessage(Role.Assistant, previous.second))
             }
-            add(ChatMessage(Role.User, "Sources:\n$sources\n\nQuestion: $question"))
+            add(ChatMessage(Role.User, if (chunks.isEmpty()) question else "Sources:\n$sources\n\nQuestion: $question"))
         }
         return ChatRequest(messages)
     }
 
     companion object {
+        /** The fixed reply older versions gave; such answers are never sent back as context. */
         const val NOT_FOUND = "I couldn't find this in your documents."
 
         val SYSTEM_PROMPT = """
-            You are PocketMind, an assistant that answers questions about the user's own documents.
-            Use only the numbered sources given with the question. Do not use outside knowledge.
-            If the sources do not contain the answer, reply exactly: $NOT_FOUND
-            Keep the answer short and cite sources like [1] or [2].
+            You are PocketMind, a helpful assistant that runs offline on the user's phone.
+            Help with whatever the user asks: questions, summaries, rewriting, ideas and conversation.
+            Sometimes the message includes numbered sources from the user's own documents. When they are relevant, base the answer on them and cite them like [1] or [2]. If they do not cover the question, say so briefly, then help as best you can.
+            Be concise. If you are not sure about a fact, say so.
         """.trimIndent()
     }
 }

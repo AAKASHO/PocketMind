@@ -45,7 +45,7 @@ data class LiveAnswer(
     val question: String,
     val text: String = "",
     val sources: List<ChunkHit> = emptyList(),
-    val status: String? = "Searching your documents…",
+    val status: String? = "Thinking…",
 )
 
 data class ChatUiState(
@@ -151,7 +151,7 @@ class ChatViewModel(
         try {
             val s = settings.settings.first()
             val scope = _state.value.scopeDocumentId
-            // Optional (off by default). A "not found" answer is never sent back: small models copy it.
+            // Follow-up context (setting, on by default). An old fixed "not found" reply is never sent back: small models copy it.
             val previous = conversationId?.takeIf { s.includePreviousExchange }
                 ?.let { conversations.lastExchange(it) }
                 ?.takeIf { (_, a) -> a.text != PromptBuilder.NOT_FOUND && a.text.isNotBlank() }
@@ -162,12 +162,13 @@ class ChatViewModel(
             }
             conversations.addMessage(Message(0, conversationId, Role.User, question, clock.nowMillis(), null, null, null, null, null, null))
 
-            val embedder = sessions.embedder()
+            // Search only when something is indexed; general chat needs just the chat model.
+            val embeddingModelId = if (retriever.hasContent()) sessions.embedder().modelId else null
             val chat = sessions.chat()
             modelId = chat.modelId
             val ask = AskQuestionUseCase(retriever, chat.engine, chat.contextSize)
             val options = AskOptions(
-                embeddingModelId = embedder.modelId,
+                embeddingModelId = embeddingModelId,
                 documentScopeId = scope,
                 sampling = SamplingParams(s.temperature, topP = 0.9f, maxTokens = s.answerLength.maxTokens),
                 previousExchange = previous,
@@ -177,10 +178,10 @@ class ChatViewModel(
                     AnswerEvent.Searching -> setLive { it.copy(status = "Searching your documents…") }
                     is AnswerEvent.Sources -> { sources = event.hits; setLive { it.copy(sources = event.hits, status = "Reading sources…") } }
                     is AnswerEvent.ReadingSources -> setLive {
-                        it.copy(status = "Reading sources… ${if (event.total == 0) 0 else event.done * 100 / event.total}%")
+                        val pct = if (event.total == 0) 0 else event.done * 100 / event.total
+                        it.copy(status = if (sources.isEmpty()) "Thinking… $pct%" else "Reading sources… $pct%")
                     }
                     is AnswerEvent.Token -> { text += event.text; setLive { it.copy(text = text, status = null) } }
-                    is AnswerEvent.NotFound -> { text = event.message; save(FinishReason.EndOfText, null) }
                     is AnswerEvent.Finished -> save(event.reason, event.stats)
                 }
             }
