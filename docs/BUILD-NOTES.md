@@ -137,3 +137,40 @@ Owner: "Remove those, keep it general; the user should be able to do multiple th
 - **Fix:** `rememberNotificationPermissionRequest()` (feature-models, expect/actual like the document picker). Tapping Download / Resume / "Download and continue" asks for the permission first on Android 13+, then starts the download whatever the answer. iOS: no-op (background URLSession needs no notification). Decision logic `needsNotificationPermission(sdkInt, granted)` has a common test (3 cases).
 - First-run tagline updated to the general-assistant wording.
 - Unit tests green; iOS side compiles (`-Ppocketmind.ios=true :feature-models:compileKotlinIosSimulatorArm64`); APK installed on the POCO M4 5G. Owner check on device pending.
+
+## 2026-12-08/09 — First real device run: Room/FTS + native llama.cpp pass on an actual phone
+
+**Device used today:** Xiaomi POCO M4 5G (22041219PI), MediaTek Dimensity 700 (MT6833), 2×Cortex-A76 + 6×Cortex-A55, ~5.5 GB RAM, Android 14, HyperOS (`ro.mi.os.version.name=OS1.0`). CPU features: `asimddp`, `fphp` (same as the T7250 the design targets). **Not** the Unisoc T7250 named in CLAUDE.md — owner to confirm which phone is the primary Android target before benchmark numbers are saved under its name.
+
+### Device install friction (HyperOS/MIUI) — resolved
+- `adb install` (and anything that routes through it, e.g. Gradle's `connectedAndroidTest`) is gated by MIUI's `com.miui.securitycenter/.../AdbInstallActivity`, which needs a tap within a very short window — fails as `INSTALL_FAILED_USER_RESTRICTED` otherwise, even with the phone unlocked and "Install via USB" on. A second toggle ("USB debugging (Security settings)", needs Mi Account) fixes this properly; owner will enable it.
+- Workaround used meanwhile: push the APK to `/sdcard/Download/` and tap-install it manually (the install path the phone allows unprompted), or use an Android Studio AVD (arm64-v8a, matches this Mac's Apple Silicon and the app's `arm64-v8a`-only native build) where `adb install`/`am instrument`/`adb shell input` all work with no gating at all.
+- `adb shell input tap` is also blocked on the real device by the same security layer (requires `INJECT_EVENTS`); works fine on the emulator. On the real phone, taps need the owner.
+
+### Room/FTS device test (`core-database:connectedDebugAndroidTest`)
+- All 3 tests green on the POCO once the phone was unlocked for the install prompt: FTS keyword ranking, cascade delete (document → chunks → vectors → FTS), vector BLOB round-trip.
+
+### Native llama.cpp smoke test — real numbers, real phone
+`connectedDebugAndroidTest` for `:inference-llamacpp` hit the same MIUI install gate repeatedly even with the phone unlocked (timing-sensitive). Rather than keep fighting it, added a **debug-only in-app runner** (`androidApp/.../SmokeTest.kt`, triggered by a "Native smoke test" FAB shown only when `BuildConfig.DEBUG`) that exercises the same checks as `LlamaDeviceTest` inside the already-installed app and logs to Logcat (`adb logcat -s PocketMindSmoke:V`) — no extra install needed once the app itself is on the phone. Qwen2.5-0.5B-Instruct Q4_0 and bge-small-en-v1.5 Q8_0 downloaded from Hugging Face (SHA-256 verified against the catalog) and pushed to `/data/local/tmp/pm/`.
+
+**Result on the POCO M4 5G: 4/4 passed.**
+```
+loadGenerate: loadMs=1687 text='Hello! How can I help you today?'
+  stats=(promptTokens=14, generatedTokens=9, prefillMs=118, ttftMs=122, decodeMs=299) reason=EndOfText
+stopMidPrefill: latencyMs=1494 engineReady=true  (then generated again successfully)
+corruptFile: "The model file is damaged. Delete it and download it again." (ModelLoadException, no crash)
+embeddings: dims=384 norm=1.0000000376 sim(router,router-steps)=0.942 sim(router,banana-bread)=0.374
+```
+These are **sanity-check numbers from the debug runner, not official Benchmark-screen results** (not 3 runs, not median, not saved to `benchmark_runs`) — not for README/store/resume use per the "no invented numbers" rule. They confirm the engine, JNI bridge, stop/cancel, error handling and embeddings all work correctly end to end on real hardware.
+
+**Also verified on an Android Studio emulator (`Medium_Phone_API_36.0`, arm64-v8a system image, matches Apple Silicon):** clean `adb install`, app launch, first-run screen rendered correctly, smoke test runs (slower — limited virtual CPU — but no crash, same code path).
+
+### Added (debug tooling, not part of the shipped feature set)
+- `androidApp/.../SmokeTest.kt`, a "Native smoke test" FAB in `MainActivity` (debug builds only via `BuildConfig.DEBUG`).
+- `androidApp/build.gradle.kts`: added `compose-ui`/`compose-foundation`/`compose-material3` directly (shared-app's Compose deps are `implementation`-scoped in `KmpComposePlugin`, so they don't propagate) and `buildFeatures.buildConfig = true` (AGP 8 requires this explicitly).
+
+### Still open
+- Owner confirms primary Android device (POCO M4 5G vs T7250) for the record.
+- Owner enables "USB debugging (Security settings)" → re-enables clean `adb install`/`connectedAndroidTest` on this phone.
+- Official Benchmark screen run (3 runs, thread sweep, saved + exported) → `docs/benchmarks.md`.
+- `inference-llamacpp:connectedDebugAndroidTest` / `LlamaDeviceTest` itself still not run as an instrumented test (covered functionally by the in-app smoke test instead for now).
