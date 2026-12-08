@@ -93,6 +93,27 @@ class AskQuestionUseCaseTest {
     }
 
     @Test
+    fun shortGreeting_skipsSearchEntirely_evenIfEmbeddingLooksSimilar() = runTest {
+        // "hi" scored ~0.5 against a real resume on device -- close enough to a real question's
+        // 0.52-0.63 to cross a naive threshold. It must never even search, regardless of score.
+        val (ask, engine, _) = setup(floatArrayOf(0.95f, 0.05f))
+        val events = ask("hi", AskOptions("emb", null, params)).toList()
+        assertTrue(events.none { it is AnswerEvent.Searching })
+        assertTrue(events.none { it is AnswerEvent.Sources })
+        assertEquals(1, engine.generateCalls)
+    }
+
+    @Test
+    fun borderlineVectorScore_belowMargin_isTreatedAsChitchatNotDocumentMatch() = runTest {
+        // 0.5 dot product is the exact score a plain greeting got on device; a real question must
+        // clear a visible margin above it, not just barely tie with chitchat.
+        val (ask, engine, _) = setup(floatArrayOf(0.5f, 0.0f))
+        val events = ask("weather?", AskOptions("emb", null, params)).toList()
+        assertTrue(events.none { it is AnswerEvent.Sources })
+        assertEquals(1, engine.generateCalls)
+    }
+
+    @Test
     fun promptDropsPreviousExchangeBeforeChunks() = runTest {
         val hits = (1..3).map { ChunkHit(Chunk(it.toLong(), 1, it, null, "y".repeat(1600)), "Doc", 0.9f) }
         val previous = "old question" to "z".repeat(2000)

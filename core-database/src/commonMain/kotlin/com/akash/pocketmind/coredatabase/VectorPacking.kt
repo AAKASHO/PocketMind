@@ -40,7 +40,7 @@ object FtsQuery {
     )
 
     fun build(question: String): String? {
-        val words = Regex("[\\p{L}\\p{N}]{2,}").findAll(question.lowercase())
+        val words = Regex("[\\p{L}\\p{N}]{3,}").findAll(question.lowercase())
             .map { it.value }
             .filter { it !in stopWords }
             .distinct()

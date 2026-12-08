@@ -84,6 +84,19 @@ class ChatViewModel(
     val conversationList: StateFlow<List<Conversation>> = conversations.observeConversations()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    init {
+        // Resume the most recent conversation instead of silently opening a new one every time
+        // the app (and so this ViewModel) is recreated: otherwise one ongoing chat fragments into
+        // a new, mostly-empty conversation on every launch (seen on device: 6 conversations from
+        // one testing session).
+        viewModelScope.launch {
+            val latest = conversations.observeConversations().first().firstOrNull()
+            if (latest != null && _state.value.conversationId == null) {
+                _state.update { it.copy(conversationId = latest.id, scopeDocumentId = latest.documentScopeId) }
+            }
+        }
+    }
+
     /** Ready documents, for the scope selector. */
     val readyDocuments: StateFlow<List<Document>> = documents.observeAll()
         .map { list -> list.filter { it.status == DocumentStatus.READY } }
@@ -140,6 +153,11 @@ class ChatViewModel(
             val id = conversationId ?: return
             if (saved) return
             saved = true
+            // The 0.5B model occasionally collapses a grounded answer to a bare "[2]" with no
+            // prose (seen on device). Catch that here rather than saving/showing it as-is.
+            if (reason != FinishReason.Cancelled && isDegenerateAnswer(text)) {
+                text = "I couldn't put together a clear answer for that. Could you try rephrasing the question?"
+            }
             val messageId = conversations.addMessage(
                 Message(0, id, Role.Assistant, text, clock.nowMillis(), reason, modelId,
                     stats?.promptTokens, stats?.generatedTokens, stats?.timeToFirstTokenMs, stats?.decodeMs),
@@ -196,6 +214,12 @@ class ChatViewModel(
         } finally {
             _state.update { it.copy(live = null) }
         }
+    }
+
+    /** True for an answer that is empty, or only citation markers/punctuation with no real words. */
+    private fun isDegenerateAnswer(text: String): Boolean {
+        val withoutCitations = text.replace(Regex("\\[\\d+\\]"), "")
+        return withoutCitations.none { it.isLetterOrDigit() }
     }
 
     private fun setLive(transform: (LiveAnswer) -> LiveAnswer) =

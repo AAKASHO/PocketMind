@@ -23,4 +23,13 @@ class VectorPackingTest {
         assertEquals("reset* router*", FtsQuery.build("How do I reset the \"router\"?")!!.replace(" OR ", " "))
         assertNull(FtsQuery.build("what is it?"))
     }
+
+    @Test
+    fun ftsQuery_ignoresTwoLetterWords_soGreetingsCannotWildcardMatch() {
+        // "hi*" would otherwise match "high", "hire" etc. in an indexed document (found on device).
+        assertNull(FtsQuery.build("hi"))
+        assertNull(FtsQuery.build("yo"))
+        assertNull(FtsQuery.build("ok"))
+        assertEquals("router*", FtsQuery.build("my router")!!)
+    }
 }

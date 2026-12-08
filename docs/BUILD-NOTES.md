@@ -174,3 +174,20 @@ These are **sanity-check numbers from the debug runner, not official Benchmark-s
 - Owner enables "USB debugging (Security settings)" → re-enables clean `adb install`/`connectedAndroidTest` on this phone.
 - Official Benchmark screen run (3 runs, thread sweep, saved + exported) → `docs/benchmarks.md`.
 - `inference-llamacpp:connectedDebugAndroidTest` / `LlamaDeviceTest` itself still not run as an instrumented test (covered functionally by the in-app smoke test instead for now).
+
+## 2026-12-09 — Three real bugs found from on-device chat (owner report)
+
+Found by actually using Chat on the phone, not by inspection. Diagnosed by pulling the real SQLite
+database off the device (`adb shell run-as com.akash.pocketmind cat databases/pocketmind.db*`) and
+reading it directly with `sqlite3` locally — confirmed the DB itself had no duplicate rows, which
+pointed the first bug away from storage/queries and onto ViewModel lifecycle.
+
+1. **A plain greeting ("hi") pulled in 4 identical-looking resume citations.** Two independent causes, both fixed:
+   - FTS wildcard: `FtsQuery` turned any 2-letter word into a `word*` prefix match, so "hi" became `hi*`, which matches "high", "hire", etc. in an indexed document. Minimum word length raised 2 -> 3.
+   - Vector threshold: on-device, "yo" scored 0.50 cosine against the resume and real resume questions scored 0.52-0.63 -- a 0.02 gap, not a safe cut. `AskQuestionUseCase.relevance` raised 0.5 -> 0.58, plus a cheap guard: inputs under 4 characters never search at all (chitchat), independent of embedding score.
+2. **One chat looked like "many separate chats."** Root cause: `ChatViewModel` always started with `conversationId = null`, so every app restart (not every message) silently created a brand-new conversation. On-device data showed 6 conversations from one testing session, most with 1-2 messages. Fixed: on init, resume the most recently updated conversation instead of starting blank.
+3. **One answer was saved as the bare text `"[2]"`** -- a citation marker with no actual sentence, from the 0.5B model (small models are weak at the "cite like [1]" instruction). System prompt reworded to say a citation marker alone is never an acceptable whole answer; `ChatViewModel` also now checks the final text and replaces a letter/digit-free answer with a plain "couldn't put together a clear answer" message before saving, so this can't be silently persisted even if the model ignores the prompt again.
+
+Also: `MessageSource.label` now includes a short snippet of the chunk's own text (e.g. "Resume, p. 1 — Worked at MobiKwik building…"), not just document+page -- three sources from the same page of a one-page document previously rendered as three identical-looking chips with no way to tell them apart before tapping.
+
+10 new/updated tests across `core-model`, `core-database`, `rag`, `feature-chat`; full suite 90/90 green; `assembleDebug` green.

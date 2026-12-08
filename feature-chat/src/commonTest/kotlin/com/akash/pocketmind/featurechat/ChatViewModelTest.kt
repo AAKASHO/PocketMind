@@ -36,6 +36,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -182,6 +183,35 @@ class ChatViewModelTest {
         // Room re-emits when message_sources.chunkId is set to NULL; the in-memory repo is re-read.
         val answer = conversations.observeMessages(vm.state.value.conversationId!!).first().last()
         assertEquals("Deleted document", answer.sources.single().label)
+    }
+
+    @Test
+    fun reopeningTheApp_resumesLastConversation_insteadOfStartingANewOne() = runTest(dispatcher) {
+        val first = viewModel()
+        first.onInputChange("How do I reset it?")
+        first.send()
+        advanceUntilIdle()
+        val resumedConversationId = first.state.value.conversationId
+        assertNotEquals(null, resumedConversationId)
+
+        // A fresh ViewModel (as if the app/process restarted) must pick up where that left off.
+        val second = ChatViewModel(sessions, Retriever(chunks, embedder), conversations, InMemoryDocumentRepository(chunks), InMemorySettingsRepository())
+        advanceUntilIdle()
+        assertEquals(resumedConversationId, second.state.value.conversationId)
+        assertEquals(1, conversations.observeConversations().first().size)
+    }
+
+    @Test
+    fun bareCitationAnswer_isReplacedWithAClearMessage() = runTest(dispatcher) {
+        // Seen on device: a tiny model sometimes answers with just "[2]", no actual words.
+        engine = FakeInferenceEngine(listOf("[2]"))
+        val vm = viewModel()
+        vm.onInputChange("How do I reset it?")
+        vm.send()
+        advanceUntilIdle()
+        val answer = conversations.messages.value.values.last { it.role == Role.Assistant }
+        assertTrue(answer.text.contains("rephrasing"))
+        assertFalse(answer.text == "[2]")
     }
 
     @Test

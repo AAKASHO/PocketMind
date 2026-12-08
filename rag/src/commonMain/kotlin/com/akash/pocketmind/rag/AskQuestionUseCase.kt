@@ -29,9 +29,11 @@ data class AskOptions(
     /**
      * All-documents scope: passages are added only if the best cosine reaches this or a keyword
      * matched; otherwise it is a plain chat answer. Provisional: on the first device test (resume,
-     * bge-small) related questions scored 0.52–0.63 and "yo" 0.50; tune with the eval set.
+     * bge-small) related questions scored 0.52-0.63 and a plain greeting ("yo") scored 0.50 -- the
+     * two ranges are too close for a clean cut, so the margin above is intentional, not just
+     * rounding up. Tune with the eval set once there is more than one data point per side.
      */
-    val relevance: Float = 0.5f,
+    val relevance: Float = 0.58f,
 )
 
 /**
@@ -44,8 +46,16 @@ class AskQuestionUseCase(
     private val engine: InferenceEngine,
     private val contextSize: Int = 2048,
 ) {
+    private companion object {
+        const val MIN_SEARCH_CHARS = 4
+    }
+
     operator fun invoke(question: String, options: AskOptions): Flow<AnswerEvent> = flow {
-        val hits = options.embeddingModelId?.let { modelId ->
+        // A few words of filler ("hi", "yo", "thanks") are chitchat, not a question about the
+        // library: skip search outright so a short embedding-score coincidence can never pull in
+        // sources that have nothing to do with it (see the `relevance` doc above).
+        val worthSearching = options.documentScopeId != null || question.trim().length >= MIN_SEARCH_CHARS
+        val hits = options.embeddingModelId?.takeIf { worthSearching }?.let { modelId ->
             emit(AnswerEvent.Searching)
             val result = retriever.retrieve(question, modelId, options.documentScopeId, options.topK)
             val relevant = options.documentScopeId != null ||
