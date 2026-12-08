@@ -27,6 +27,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         val temperature = floatPreferencesKey("temperature")
         val wifiOnly = booleanPreferencesKey("wifi_only")
         val answerLength = stringPreferencesKey("answer_length")
+        val includePrevious = booleanPreferencesKey("include_previous_exchange")
         val chatModel = stringPreferencesKey("active_chat_model")
         val embeddingModel = stringPreferencesKey("active_embedding_model")
         val firstRunDone = booleanPreferencesKey("first_run_done")
@@ -42,6 +43,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             prefs[Keys.temperature] = s.temperature
             prefs[Keys.wifiOnly] = s.wifiOnlyDownloads
             prefs[Keys.answerLength] = s.answerLength.name
+            prefs[Keys.includePrevious] = s.includePreviousExchange
             s.activeChatModelId?.let { prefs[Keys.chatModel] = it } ?: prefs.remove(Keys.chatModel)
             s.activeEmbeddingModelId?.let { prefs[Keys.embeddingModel] = it } ?: prefs.remove(Keys.embeddingModel)
             prefs[Keys.firstRunDone] = s.firstRunDone
@@ -58,6 +60,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             temperature = this[Keys.temperature] ?: d.temperature,
             wifiOnlyDownloads = this[Keys.wifiOnly] ?: d.wifiOnlyDownloads,
             answerLength = this[Keys.answerLength]?.let { runCatching { AnswerLength.valueOf(it) }.getOrNull() } ?: d.answerLength,
+            includePreviousExchange = this[Keys.includePrevious] ?: d.includePreviousExchange,
             activeChatModelId = this[Keys.chatModel],
             activeEmbeddingModelId = this[Keys.embeddingModel],
             firstRunDone = this[Keys.firstRunDone] ?: d.firstRunDone,

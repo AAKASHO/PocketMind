@@ -63,6 +63,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
                     label = { Text(len.name.lowercase().replaceFirstChar { c -> c.uppercase() }) })
             }
         }
+        SwitchRow("Use the previous answer as context", s.includePreviousExchange) { v -> viewModel.update { it.copy(includePreviousExchange = v) } }
         HorizontalDivider()
         Text("Performance", style = MaterialTheme.typography.titleMedium)
         if (viewModel.platform == Platform.ANDROID) {

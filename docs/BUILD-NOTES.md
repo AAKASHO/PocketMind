@@ -109,3 +109,13 @@ Plan: `docs/plan.md` rewritten as the 5-week KMP plan (T1–T19).
 ### Still open
 - **Device:** T3 smoke test, T5 week-1 gate (benchmarks → `docs/benchmarks.md`, pick defaults), Room/FTS device test, manual app run, T18 eval.
 - **Xcode:** T6–T8 (Xcode project via `iosApp/project.yml` + XcodeGen, `scripts/build-ios-llama.sh`, compile `IosLlamaBackend`, run on simulator/iPhone, iOS gate).
+
+## 2026-12-08 — Fix: every answer was "I couldn't find this in your documents."
+
+Device: POCO M4 5G (MediaTek MT6833, Android 14), a second test phone (not the T7250).
+
+- **Symptom:** after importing a PDF (resume, 1 page, 4 chunks), every question got "I couldn't find this in your documents."
+- **Evidence (app database pulled with `run-as`):** search worked: every question retrieved all 4 chunks (cosine 0.47–0.63, keyword hits for "mobikwik"), and the LLM *was* called (~1,060 prompt tokens). The model itself generated the 9-token refusal each time.
+- **Root cause:** the chat always sent the previous question and answer with each new question (design §4.2 says this is optional and off by default). The first question in that chat was asked before any document existed and correctly got "not found"; from then on every prompt carried that refusal as the previous answer, and the 0.5B model copied it.
+- **Fix:** new setting `includePreviousExchange` (default **off**, Settings → Answers, persisted in DataStore). Even when on, a "not found" answer is never sent back as context.
+- **Tests:** `ChatViewModelTest.previousExchange_isNotSentByDefault`, `previousExchange_whenEnabled_neverCarriesANotFoundAnswer` (failed before the fix, pass now). All unit tests green; debug APK installed on the POCO M4 5G. On-device confirmation by the owner pending.

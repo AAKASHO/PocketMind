@@ -1,6 +1,7 @@
 package com.akash.pocketmind.featurechat
 
 import app.cash.turbine.test
+import com.akash.pocketmind.coremodel.AppSettings
 import com.akash.pocketmind.coremodel.ModelSessions
 import com.akash.pocketmind.coremodel.NewChunk
 import com.akash.pocketmind.coremodel.ReadyChat
@@ -62,10 +63,35 @@ class ChatViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private suspend fun TestScope.viewModel(): ChatViewModel {
+    private suspend fun TestScope.viewModel(settings: AppSettings = AppSettings()): ChatViewModel {
         val ids = chunks.insertChunks(1, listOf(NewChunk(0, 7, "Hold the pin for ten seconds to reset.")))
         chunks.insertVectors("emb", mapOf(ids[0] to floatArrayOf(1f, 0f)))
-        return ChatViewModel(sessions, Retriever(chunks, embedder), conversations, InMemoryDocumentRepository(chunks), InMemorySettingsRepository())
+        return ChatViewModel(sessions, Retriever(chunks, embedder), conversations, InMemoryDocumentRepository(chunks), InMemorySettingsRepository(settings))
+    }
+
+    private suspend fun TestScope.ask(vm: ChatViewModel, question: String) {
+        vm.onInputChange(question)
+        vm.send()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun previousExchange_isNotSentByDefault() = runTest(dispatcher) {
+        val vm = viewModel()
+        ask(vm, "How do I reset it?")
+        ask(vm, "How do I reset it?")
+        val roles = engine.lastRequest!!.messages.map { it.role }
+        assertEquals(listOf(Role.System, Role.User), roles)
+    }
+
+    @Test
+    fun previousExchange_whenEnabled_neverCarriesANotFoundAnswer() = runTest(dispatcher) {
+        val vm = viewModel(AppSettings(includePreviousExchange = true))
+        ask(vm, "Weather?") // nothing relevant -> "I couldn't find this in your documents."
+        ask(vm, "How do I reset it?")
+        assertEquals(listOf(Role.System, Role.User), engine.lastRequest!!.messages.map { it.role })
+        ask(vm, "How do I reset it?")
+        assertEquals(listOf(Role.System, Role.User, Role.Assistant, Role.User), engine.lastRequest!!.messages.map { it.role })
     }
 
     @Test

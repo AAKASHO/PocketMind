@@ -20,6 +20,7 @@ import com.akash.pocketmind.inferenceapi.SamplingParams
 import com.akash.pocketmind.rag.AnswerEvent
 import com.akash.pocketmind.rag.AskOptions
 import com.akash.pocketmind.rag.AskQuestionUseCase
+import com.akash.pocketmind.rag.PromptBuilder
 import com.akash.pocketmind.rag.Retriever
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -150,7 +151,10 @@ class ChatViewModel(
         try {
             val s = settings.settings.first()
             val scope = _state.value.scopeDocumentId
-            val previous = conversationId?.let { conversations.lastExchange(it) }
+            // Optional (off by default). A "not found" answer is never sent back: small models copy it.
+            val previous = conversationId?.takeIf { s.includePreviousExchange }
+                ?.let { conversations.lastExchange(it) }
+                ?.takeIf { (_, a) -> a.text != PromptBuilder.NOT_FOUND && a.text.isNotBlank() }
                 ?.let { (q, a) -> q.text to a.text.take(800) }
             if (conversationId == null) {
                 conversationId = conversations.createConversation(question.take(60), scope)
