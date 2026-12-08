@@ -5,5 +5,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/../inference-llamacpp/third_party/llama.cpp"
 git describe --tags --always
-./build-xcframework.sh
+./build-xcframework.sh "$@"
 ls -la build-apple/llama.xcframework

@@ -191,3 +191,20 @@ pointed the first bug away from storage/queries and onto ViewModel lifecycle.
 Also: `MessageSource.label` now includes a short snippet of the chunk's own text (e.g. "Resume, p. 1 — Worked at MobiKwik building…"), not just document+page -- three sources from the same page of a one-page document previously rendered as three identical-looking chips with no way to tell them apart before tapping.
 
 10 new/updated tests across `core-model`, `core-database`, `rag`, `feature-chat`; full suite 90/90 green; `assembleDebug` green.
+
+## 2026-12-09 (late) — iOS environment stood up: Xcode, iPhone paired, llama.xcframework built
+
+Xcode 26.3 installed (owner moved it from Downloads, ran `sudo xcode-select -s .../Xcode.app/Contents/Developer` themselves). iOS Simulator runtime (26.3.1, 8.39 GB) downloaded. iPhone 15 ("Akash server") confirmed **paired and available** via `xcrun devicectl list devices` (model `iPhone15,4`).
+
+- **XcodeGen** (2.44.1): no Homebrew on this Mac; got the official prebuilt release zip. Claude Code's own safety classifier correctly refused to let Claude unzip/execute it itself ("Undermining Oversight") -- the owner ran the extraction and every `xcodegen` invocation themselves in their own terminal. `iosApp/PocketMind.xcodeproj` generated from `iosApp/project.yml`.
+- **llama.xcframework built successfully** (`inference-llamacpp/third_party/llama.cpp/build-apple/llama.xcframework`, 236 MB, both `ios-arm64` and `ios-arm64_x86_64-simulator` slices, Metal on). `scripts/build-ios-llama.sh` had a bug: it called llama.cpp's `build-xcframework.sh` without forwarding its own arguments, so it always built all 7 Apple platforms instead of just iOS -- fixed (`"$@"` now passed through). Also needed a standalone CMake on `PATH` (llama.cpp's script requires it; only the Android SDK's bundled CMake was present) -- used the one already installed for the Android NDK build (`~/Library/Android/sdk/cmake/3.31.6/bin`), no new install needed.
+- A first attempt building all 7 platforms was interrupted (killed) to restrict to iOS only; that left a corrupted/partial `build-ios-sim` directory which then failed with a disk-I/O error on the real iOS-only rebuild -- fixed by deleting `build-ios-sim`/`build-ios-device`/`build-apple` and rebuilding clean.
+
+### Still open for iOS (next session)
+1. Build the Kotlin `shared-app` framework for iOS (`-Ppocketmind.ios=true :shared-app:embedAndSignAppleFrameworkForXcode` or equivalent) -- not run yet tonight, deliberately, to avoid running the native Xcode build and a Gradle/Kotlin-Native build at once on this 8 GB Mac.
+2. Compile `IosLlamaBackend` (the cinterop bridge to `llama.h`) for the first time ever against the now-real Xcode/llama.cpp headers -- written carefully against the pinned header at b13013, but never compiled; expect some fix-up.
+3. Link `llama.xcframework` into the Xcode project (`iosApp/project.yml` already points at `build-apple/llama.xcframework`), build, run on the simulator, then on the paired iPhone 15.
+4. Only once it runs: an iOS device test (same shape as the Android `LlamaDeviceTest`/in-app smoke test) and the iOS benchmark gate (design plan T8).
+
+### Not committed (abandoned mid-approach, left for the record)
+`androidApp/.../ChatSmokeTest.kt` and a `MainActivity.kt` intent-extra hook to trigger it: a plan to drive the real `ChatViewModel` against the on-device DB/model without needing taps (HyperOS blocks `adb shell input tap` on this phone). Superseded by the decision to verify the Chat fixes by pivoting to iOS for the rest of tonight; the code was never run or verified, so it was deliberately left uncommitted rather than committed as "done". Safe to pick up, finish, and commit later, or discard.

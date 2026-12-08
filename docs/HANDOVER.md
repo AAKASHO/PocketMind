@@ -15,23 +15,24 @@ The first sessions ran from the Renewly folder. This file carries that conversat
    - KMP handling of Android-only components was explained: deep links (parse in common, platform hands over URL; App Links vs Universal Links), WorkManager (iOS: BGTaskScheduler is opportunistic, URLSession background for downloads), services (no iOS equivalent; specific background modes only), broadcast receivers (NotificationCenter, NWPathMonitor, memory-warning notification; no BOOT_COMPLETED). Pattern: interface in common code, platform implementations, Koin binds them.
 8. **Design v2 (KMP)** written to `docs/design.md` (2026-12-07). Not yet committed at the time this file was created; committed together with this handover.
 
-## Current state of the repo (updated 2026-12-07, second session)
-- Converted to **KMP** (T1) and most of the plan is implemented in code; see `docs/BUILD-NOTES.md` (2026-12-07 entry) for versions, deviations and test list.
-- **Android:** builds (`assembleDebug`), llama.cpp compiled via NDK, all screens wired (Library, Ask, Models + first run, Benchmark, Settings). 72 unit tests green. Not yet run on the phone.
-- **iOS:** Kotlin code for every platform service, PDFKit, background downloads, picker, database and the cinterop llama backend is written; everything except the llama cinterop compiles without Xcode. Swift entry, Info.plist, privacy manifest, XcodeGen spec and the XCFramework script are in `iosApp/` and `scripts/`.
+## Current state of the repo (updated 2026-12-09, third session)
+- Converted to **KMP** (T1); most of the plan is implemented in code. See `docs/BUILD-NOTES.md` for versions, deviations and the full test list, in date order -- it is the real log, read its last two or three entries first.
+- **Android: real device tested, not just unit-tested.** App installed and run on the owner's actual Android phone (a Xiaomi POCO M4 5G -- not the T7250 in "Machine and devices" below; owner has not said which is the primary benchmark device, confirm before saving benchmark numbers). Room/FTS and native llama.cpp (load, generate, stop mid-prefill, corrupt file, embeddings) all verified on real hardware with real numbers (informal, not the official Benchmark-screen run). Three real chat bugs were found by actually using the app and fixed (conversation resuming, spurious citations on short chitchat, degenerate "[2]"-only answers) -- see BUILD-NOTES 2026-12-09. 90 unit tests green.
+- **iOS: environment is now real, not just written.** Xcode 26.3 installed, iPhone 15 paired (`xcrun devicectl list devices` shows it available), iOS Simulator runtime downloaded, `iosApp/PocketMind.xcodeproj` generated (XcodeGen, gitignored, regenerate with `xcodegen generate --spec iosApp/project.yml --project iosApp` -- the binary itself needs the owner's own terminal, not Claude's: see BUILD-NOTES for why), and **`llama.xcframework` built successfully** (both device and simulator slices, Metal on). Kotlin code for every iOS platform service, PDFKit, background downloads, picker and database already compiled clean against Xcode's real headers (checked with `-Ppocketmind.ios=true`) -- only the cinterop bridge to `llama.h` (`IosLlamaBackend`) has never actually been compiled yet.
 - `docs/plan.md` is the 5-week KMP plan; `docs/concepts.md` written.
+- Not committed: `androidApp/.../ChatSmokeTest.kt` + a `MainActivity.kt` intent hook (a way to drive the real ChatViewModel without tapping, since HyperOS blocks simulated taps on this phone). Written but never run -- abandoned mid-way in favour of pushing on iOS instead. Safe to finish or discard.
 
 ## Next steps (in order)
-1. **On the T7250 (owner connects the phone):** run `DatabaseDeviceTest` and `LlamaDeviceTest` (push models to `/data/local/tmp/pm/`), install the app, download models, run the Benchmark thread sweep (T5 gate), record in `docs/benchmarks.md`, set Android defaults.
-2. Manual pass of every screen on the phone; airplane-mode check; fix what shows up.
-3. Eval set (T18) on the phone; tune chunk size, k, threshold.
-4. **After Xcode is installed:** `scripts/build-ios-llama.sh`, `-Ppocketmind.ios=true` build, fix `IosLlamaBackend` compile errors if any, XcodeGen project, run on simulator then iPhone (T6–T8), iOS benchmark gate.
+1. **iOS, picking up exactly where tonight stopped** (see BUILD-NOTES 2026-12-09 late entry for the full list): build the Kotlin `shared-app` framework for iOS; compile `IosLlamaBackend` for the first time against the real llama.h headers (expect to need fixes -- it was written carefully but never compiled); link `llama.xcframework` into the Xcode project; build and run on the simulator, then on the paired iPhone 15; only then an iOS device test + the iOS benchmark gate (plan T8).
+2. **On Android:** the official Benchmark-screen run (thread sweep, 3 runs, saved + exported) is still outstanding -> `docs/benchmarks.md`. Confirm which phone (POCO M4 5G vs T7250) is the one to name in saved benchmarks.
+3. Eval set (T18) on both phones once each has a benchmark; tune chunk size, k, threshold.
 
 (The earlier outline of the plan is kept in `docs/plan.md`.)
 
 ## Open items for the owner
-- ~~iPhone model~~ Recorded 2026-12-08: **iPhone 15** (A16 Bionic, 6 GB RAM).
-- **Install Xcode** from the Mac App Store after freeing ~15 GB of disk (23 GB free on 2026-12-06). Needed from week 2.
+- ~~iPhone model~~ Recorded 2026-12-08: **iPhone 15** (A16 Bionic, 6 GB RAM). Now also paired with Xcode.
+- ~~Install Xcode~~ Done 2026-12-09.
+- Which Android phone is the primary benchmark device: the POCO M4 5G actually used for testing so far, or the T7250 named in "Machine and devices" below?
 - Apple Developer Program (US$99/yr) only when TestFlight/App Store is needed; a free Apple ID is enough to run on their own iPhone.
 
 ## Things verified vs not verified

@@ -24,6 +24,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("run_chat_test", false)) {
+            lifecycleScope.launch { ChatSmokeTest.run() }
+        }
         setContent {
             Scaffold { padding ->
                 Box(Modifier.padding(padding)) {
