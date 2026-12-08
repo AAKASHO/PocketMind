@@ -39,7 +39,7 @@
   `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`
 - Android SDK: `~/Library/Android/sdk`; NDK r29 `29.0.14206865`, CMake 3.31.6, cmdline-tools installed. `adb` at `~/Library/Android/sdk/platform-tools/adb`.
 - Android phone: model 25028PC03I, Unisoc UMS9230E (T7250), 2x Cortex-A75 + 6x Cortex-A55, ~5.9 GB RAM, Android 15. CPU features include `asimddp` and `fphp` (no `i8mm`). Prefer the real phone over the emulator.
-- iPhone: owner has one; **model not yet recorded** (ask when needed; sets iOS default model).
+- iPhone: **iPhone 15** (A16 Bionic, 6 GB RAM, Metal GPU). 6 GB means Qwen2.5-1.5B Q4 is the expected iOS default; confirm with the iOS benchmark gate (T8).
 - **Xcode is not installed** (only Command Line Tools). Owner must install it from the Mac App Store after freeing ~15 GB of disk. iOS build steps wait for this; Android work does not.
 
 ## Owner preferences

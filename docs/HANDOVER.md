@@ -30,7 +30,7 @@ The first sessions ran from the Renewly folder. This file carries that conversat
 (The earlier outline of the plan is kept in `docs/plan.md`.)
 
 ## Open items for the owner
-- **iPhone model** (sets iOS default model size).
+- ~~iPhone model~~ Recorded 2026-12-08: **iPhone 15** (A16 Bionic, 6 GB RAM).
 - **Install Xcode** from the Mac App Store after freeing ~15 GB of disk (23 GB free on 2026-12-06). Needed from week 2.
 - Apple Developer Program (US$99/yr) only when TestFlight/App Store is needed; a free Apple ID is enough to run on their own iPhone.
 

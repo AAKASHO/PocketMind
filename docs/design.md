@@ -48,7 +48,7 @@ Status: design v2 (Kotlin Multiplatform), 2026-12-07. Replaces the Android-only 
 | Constraint | Consequence |
 |---|---|
 | Android test phone: Unisoc T7250 (2x Cortex-A75 + 6x Cortex-A55), 5.9 GB RAM, Android 15. CPU features checked: `asimddp` (dot product) and `fphp` present, no `i8mm` | CPU inference, small Q4 models, prefill is the slow part. Native build targets `armv8.2-a+dotprod+fp16`. |
-| iOS test phone: owner's iPhone (model to be recorded) | Metal GPU inference. Default model chosen by the phone's RAM. iOS kills apps that use too much memory (jetsam), so memory is checked before load and on memory warnings. |
+| iOS test phone: owner's iPhone 15 (A16 Bionic, 6 GB RAM) | Metal GPU inference. Default model chosen by the phone's RAM. iOS kills apps that use too much memory (jetsam), so memory is checked before load and on memory warnings. |
 | Dev machine: M1 MacBook, 8 GB RAM, ~23 GB free disk | Low Gradle memory (as in Renewly). Do not run Xcode, Android Studio and Gradle at full load together. **Xcode (full app) is not installed yet** and needs roughly 15–20 GB with the iOS platform; free disk first. |
 | Network only for model downloads | Android: `INTERNET` permission used only by the model manager. iOS: only the background `NSURLSession`. Privacy policy, Play Data Safety and Apple privacy labels say so. |
 | Owner prefers no needless dependencies | One native runtime (llama.cpp) for chat and embeddings on both platforms. Room KMP for vectors. New dependencies only where KMP requires them (Koin instead of Hilt, Compose Multiplatform, Room KMP's bundled SQLite). |
@@ -333,7 +333,7 @@ Fixed and shown next to results:
 - Embedding model: whichever loads correctly via llama.cpp on both platforms and scores better.
 - Koin vs manual DI: Koin chosen (common in KMP, Hilt is Android-only).
 - Versions of Kotlin, Compose Multiplatform, Room KMP, Koin, DataStore: latest stable at the KMP conversion task, recorded in `BUILD-NOTES.md` (Renewly's versions are too old for Room KMP).
-- iPhone model and its RAM: to be recorded; sets the iOS default model.
+- iOS test phone is an iPhone 15 (A16 Bionic, 6 GB RAM): Qwen2.5-1.5B Q4 is the expected default, confirmed by the iOS benchmark gate.
 - Swift kept to the app entry point; if a Kotlin call into an Apple API is awkward, a small Swift helper exposed to Kotlin is acceptable and noted.
 
 ## 13. Later (not v1)
