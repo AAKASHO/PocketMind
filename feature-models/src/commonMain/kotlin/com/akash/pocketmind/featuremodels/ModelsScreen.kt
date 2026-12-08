@@ -39,6 +39,8 @@ import com.akash.pocketmind.modelmanager.ModelItem
 fun ModelsScreen(viewModel: ModelsViewModel, modifier: Modifier = Modifier) {
     val items by viewModel.items.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf<ModelItem?>(null) }
+    // Android 13+: ask to show the download-progress notification; the download starts either way.
+    val askNotifications = rememberNotificationPermissionRequest()
     LazyColumn(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text(
@@ -51,7 +53,7 @@ fun ModelsScreen(viewModel: ModelsViewModel, modifier: Modifier = Modifier) {
         items(items, key = { it.entry.id }) { item ->
             ModelCard(
                 item = item,
-                onDownload = { viewModel.download(item.entry.id) },
+                onDownload = { askNotifications { viewModel.download(item.entry.id) } },
                 onPause = { viewModel.pause(item.entry.id) },
                 onDelete = { confirmDelete = item },
                 onActivate = { viewModel.setActive(item.entry.id) },
@@ -118,10 +120,11 @@ private fun ModelCard(item: ModelItem, onDownload: () -> Unit, onPause: () -> Un
 fun FirstRunScreen(viewModel: ModelsViewModel, modifier: Modifier = Modifier) {
     val entry = viewModel.recommended
     val enoughSpace = viewModel.hasSpaceFor(entry)
+    val askNotifications = rememberNotificationPermissionRequest()
     Column(modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Spacer(Modifier.height(24.dp))
         Text("PocketMind", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-        Text("Ask questions about your own PDFs and notes.", style = MaterialTheme.typography.titleMedium)
+        Text("Your private AI assistant: chat, summarise, rewrite, and ask about your own PDFs and notes.", style = MaterialTheme.typography.titleMedium)
         Text(
             "Everything stays on your phone. The only thing PocketMind downloads is the AI model.",
             style = MaterialTheme.typography.bodyLarge,
@@ -139,7 +142,7 @@ fun FirstRunScreen(viewModel: ModelsViewModel, modifier: Modifier = Modifier) {
             }
         }
         Text("Downloads use Wi-Fi only by default. You can change this in Settings.", style = MaterialTheme.typography.bodySmall)
-        Button(onClick = { viewModel.finishFirstRun(downloadRecommended = true) }, enabled = enoughSpace, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { askNotifications { viewModel.finishFirstRun(downloadRecommended = true) } }, enabled = enoughSpace, modifier = Modifier.fillMaxWidth()) {
             Text("Download and continue")
         }
         TextButton(onClick = { viewModel.finishFirstRun(downloadRecommended = false) }, modifier = Modifier.fillMaxWidth()) {

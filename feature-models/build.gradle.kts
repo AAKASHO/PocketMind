@@ -13,3 +13,9 @@ kotlin {
         commonTest.dependencies { implementation(project(":inference-testing")) }
     }
 }
+
+kotlin {
+    sourceSets {
+        androidMain.dependencies { implementation(libs.androidx.activity.compose) }
+    }
+}

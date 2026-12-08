@@ -130,3 +130,10 @@ Owner: "Remove those, keep it general; the user should be able to do multiple th
 - Chat screen: "Ask anything" empty state and placeholder, with a note that the small on-phone model can be wrong. Status shows "Thinking… n%" when no sources are used.
 - Tests: rag `AskQuestionUseCaseTest` (general answer without sources, scoped document always uses passages, no search model skips search, system prompt not document-only), `ChatViewModelTest` (general answer without sources, empty library doesn't load the search model, follow-ups on by default, off sends only the question, old not-found answer never resent). All unit tests green.
 - 2026-12-08: owner confirmed on the POCO M4 5G that general chat and document answers work ("Works well"). This also confirms the earlier previous-exchange fix.
+
+## 2026-12-08 — Download notification permission (Android 13+)
+
+- **Bug:** no "Downloading…" notification. `POST_NOTIFICATIONS` was declared in the manifest but never requested at runtime, so on Android 13+ the system hid the foreground-service notification (downloads still ran). Checked on the POCO M4 5G: `granted=false`.
+- **Fix:** `rememberNotificationPermissionRequest()` (feature-models, expect/actual like the document picker). Tapping Download / Resume / "Download and continue" asks for the permission first on Android 13+, then starts the download whatever the answer. iOS: no-op (background URLSession needs no notification). Decision logic `needsNotificationPermission(sdkInt, granted)` has a common test (3 cases).
+- First-run tagline updated to the general-assistant wording.
+- Unit tests green; iOS side compiles (`-Ppocketmind.ios=true :feature-models:compileKotlinIosSimulatorArm64`); APK installed on the POCO M4 5G. Owner check on device pending.
