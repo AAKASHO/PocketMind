@@ -10,6 +10,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import com.akash.pocketmind.coredesignsystem.AppCard
+import com.akash.pocketmind.coredesignsystem.IconTile
+import com.akash.pocketmind.coredesignsystem.PocketIcons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -51,12 +59,13 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
         "licences" -> return TextPage("Open-source licences", Licences.TEXT, onBack = { page = "main" }, modifier = modifier)
         "privacy" -> return TextPage("Privacy", Licences.PRIVACY, onBack = { page = "main" }, modifier = modifier)
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Answers", style = MaterialTheme.typography.titleMedium)
-        Text("Creativity (temperature): ${(s.temperature * 10).roundToInt() / 10.0}")
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Answers")
+        SettingsCard {
+        Text("Creativity: ${(s.temperature * 10).roundToInt() / 10.0}", style = MaterialTheme.typography.labelLarge)
         Slider(value = s.temperature, onValueChange = { v -> viewModel.update { it.copy(temperature = (v * 10).roundToInt() / 10f) } },
             valueRange = 0f..1f, steps = 9)
-        Text("Answer length")
+        Text("Answer length", style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AnswerLength.entries.forEach { len ->
                 FilterChip(selected = s.answerLength == len, onClick = { viewModel.update { it.copy(answerLength = len) } },
@@ -64,29 +73,62 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
             }
         }
         SwitchRow("Use the previous answer as context", s.includePreviousExchange) { v -> viewModel.update { it.copy(includePreviousExchange = v) } }
-        HorizontalDivider()
-        Text("Performance", style = MaterialTheme.typography.titleMedium)
+        }
+        SectionLabel("Performance")
+        SettingsCard {
         if (viewModel.platform == Platform.ANDROID) {
-            Text("CPU threads: ${if (s.threads == 0) "default" else s.threads.toString()}")
+            Text("CPU threads: ${if (s.threads == 0) "default" else s.threads.toString()}", style = MaterialTheme.typography.labelLarge)
             Slider(value = s.threads.toFloat(), onValueChange = { v -> viewModel.update { it.copy(threads = v.roundToInt()) } },
                 valueRange = 0f..8f, steps = 7)
             Text("0 = the default picked from benchmark runs on this phone class.", style = MaterialTheme.typography.bodySmall)
         } else {
             SwitchRow("Use GPU (Metal)", s.useGpu) { v -> viewModel.update { it.copy(useGpu = v) } }
         }
-        HorizontalDivider()
-        Text("Downloads", style = MaterialTheme.typography.titleMedium)
-        SwitchRow("Download models on Wi-Fi only", s.wifiOnlyDownloads) { v -> viewModel.update { it.copy(wifiOnlyDownloads = v) } }
-        HorizontalDivider()
-        TextButton(onClick = { page = "privacy" }) { Text("Privacy statement") }
-        TextButton(onClick = { page = "licences" }) { Text("Open-source licences") }
+        }
+        SectionLabel("Downloads")
+        SettingsCard {
+            SwitchRow("Download models on Wi-Fi only", s.wifiOnlyDownloads) { v -> viewModel.update { it.copy(wifiOnlyDownloads = v) } }
+        }
+        SectionLabel("About")
+        AppCard(Modifier.fillMaxWidth()) {
+            Column {
+                LinkRow(PocketIcons.Lock, "Privacy statement") { page = "privacy" }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                LinkRow(PocketIcons.File, "Open-source licences") { page = "licences" }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+}
+
+@Composable
+private fun SettingsCard(content: @Composable () -> Unit) {
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    }
+}
+
+@Composable
+private fun LinkRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = androidx.compose.ui.graphics.Color.Transparent) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(label, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.labelLarge)
+            Icon(PocketIcons.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+        }
     }
 }
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
@@ -119,6 +161,7 @@ object Licences {
         Kotlin, kotlinx.coroutines, kotlinx-io — Apache License 2.0, JetBrains.
         Compose Multiplatform, AndroidX (Room, SQLite, DataStore, Lifecycle, WorkManager) — Apache License 2.0.
         Koin — Apache License 2.0.
+        Icons — Feather icon set, MIT License, Copyright (c) 2013-2023 Cole Bemis.
 
         Full licence texts: https://www.apache.org/licenses/LICENSE-2.0 and https://opensource.org/license/mit
     """.trimIndent()

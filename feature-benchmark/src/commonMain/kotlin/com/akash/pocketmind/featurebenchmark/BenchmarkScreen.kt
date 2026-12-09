@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -23,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.akash.pocketmind.coredesignsystem.AppCard
 import com.akash.pocketmind.coredesignsystem.KeyValueRow
 import com.akash.pocketmind.coredesignsystem.ProgressLine
 import com.akash.pocketmind.coremodel.BenchmarkRun
@@ -38,8 +38,8 @@ fun BenchmarkScreen(viewModel: BenchmarkViewModel, modifier: Modifier = Modifier
     val state by viewModel.state.collectAsStateWithLifecycle()
     val runs by viewModel.runs.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
-    LazyColumn(modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text(METHOD_TEXT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp)) }
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text(METHOD_TEXT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item {
             if (models.isEmpty()) {
                 Text("Download a chat model on the Models screen to run the benchmark.")
@@ -90,8 +90,8 @@ fun BenchmarkScreen(viewModel: BenchmarkViewModel, modifier: Modifier = Modifier
 
 @Composable
 private fun RunCard(r: BenchmarkRun) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
             Text("${r.modelId} · ${r.quant}", style = MaterialTheme.typography.titleSmall)
             Text("${r.deviceModel} · ${r.chip} · ${r.osVersion}", style = MaterialTheme.typography.bodySmall)
             KeyValueRow("Threads / GPU layers", "${r.threads} / ${r.gpuLayers}")

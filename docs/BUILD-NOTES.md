@@ -257,3 +257,4 @@ Driven live on the POCO M4 5G (owner-reported):
 - Not yet done: Library/Models/Settings/Benchmark/First-run screens restyle; on-device verification (phone was not connected to adb); Figma frames for those screens.
 - Chat app bar status reads "On-device · Offline" (no model name shown yet).
 - Phase 2: shared `AppCard`/`IconTile`/restyled `Pill`; Library and Models cards redesigned (verified on device, dark mode). Still plain: Settings, Benchmark, first-run, note editor; light mode unverified; no Figma frames for these yet.
+- Phase 3: Settings (section cards, About links) and Benchmark restyled; Feather MIT credit added to the licences text. Verified on device (Xiaomi, Android) in dark and light. Not yet restyled: first-run screen, note editor. iOS not rebuilt with the new UI.
