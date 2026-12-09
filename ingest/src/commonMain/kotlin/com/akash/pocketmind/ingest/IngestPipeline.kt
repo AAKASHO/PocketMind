@@ -25,7 +25,8 @@ data class ExtractedText(val pages: List<PageText>, val pageCount: Int)
 
 /** Reads text per page. Android: PdfBox-Android; iOS: PDFKit. Text/Markdown files are read in common code. */
 interface TextExtractor {
-    suspend fun extractPdf(path: String): ExtractedText
+    /** [onPage] is called after each page is read: (pagesDone, pageCount), so the UI can show progress. */
+    suspend fun extractPdf(path: String, onPage: suspend (done: Int, total: Int) -> Unit = { _, _ -> }): ExtractedText
 }
 
 /** A file the user picked, copied into app storage. */
@@ -126,7 +127,10 @@ class IngestPipeline(
         try {
             if (chunks.chunkCount(documentId) == 0) {
                 val extracted = when (doc.kind) {
-                    DocumentKind.PDF -> extractor.extractPdf(doc.localPath)
+                    DocumentKind.PDF -> extractor.extractPdf(doc.localPath) { done, total ->
+                        // While IMPORTING these two columns hold pages read / page count.
+                        documents.updateProgress(documentId, done, total)
+                    }
                     DocumentKind.TEXT, DocumentKind.NOTE -> ExtractedText(listOf(PageText(null, FileOps.readText(doc.localPath))), 1)
                 }
                 val cleaned = TextCleaner.clean(extracted.pages)
@@ -139,7 +143,7 @@ class IngestPipeline(
                 }
                 chunks.insertChunks(documentId, newChunks)
                 documents.update(doc.copy(pageCount = extracted.pageCount, chunkCount = newChunks.size,
-                    status = DocumentStatus.INDEXING, updatedAt = clock.nowMillis()))
+                    indexedChunks = 0, status = DocumentStatus.INDEXING, updatedAt = clock.nowMillis()))
             }
             val embedder = sessions.embedder()
             val total = chunks.chunkCount(documentId)

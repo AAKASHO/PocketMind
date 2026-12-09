@@ -11,6 +11,7 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSDate
 import platform.Foundation.NSURL
@@ -19,10 +20,15 @@ import platform.PDFKit.PDFDocument
 
 /** PDF text per page with Apple's PDFKit (built in, design §3.5). */
 class PdfKitTextExtractor : TextExtractor {
-    override suspend fun extractPdf(path: String): ExtractedText = withContext(Dispatchers.IO) {
+    override suspend fun extractPdf(path: String, onPage: suspend (Int, Int) -> Unit): ExtractedText = withContext(Dispatchers.IO) {
         val doc = PDFDocument(uRL = NSURL.fileURLWithPath(path))
         val count = doc.pageCount.toInt()
-        val pages = (0 until count).map { i -> PageText(i + 1, doc.pageAtIndex(i.toULong())?.string ?: "") }
+        val pages = (0 until count).map { i ->
+            ensureActive()
+            val text = PageText(i + 1, doc.pageAtIndex(i.toULong())?.string ?: "")
+            onPage(i + 1, count)
+            text
+        }
         ExtractedText(pages, count)
     }
 }

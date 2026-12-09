@@ -12,6 +12,7 @@ import com.akash.pocketmind.platform.AppPaths
 import com.akash.pocketmind.platform.FileOps
 import com.akash.pocketmind.rag.PageText
 import com.akash.pocketmind.rag.Retriever
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemTemporaryDirectory
@@ -34,15 +35,21 @@ class IngestPipelineTest {
     private val embedder = object : com.akash.pocketmind.inferenceapi.EmbeddingEngine by FakeEmbeddingEngine(8) {
         override suspend fun embed(texts: List<String>): List<FloatArray> { onEmbed(); return FakeEmbeddingEngine(8).embed(texts) }
     }
+    private val extractor = object : TextExtractor {
+        override suspend fun extractPdf(path: String, onPage: suspend (Int, Int) -> Unit): ExtractedText {
+            pdfPages.forEachIndexed { i, _ -> onPage(i + 1, pdfPages.size) }
+            return ExtractedText(pdfPages, pdfPages.size)
+        }
+    }
     private val sessions = object : ModelSessions {
         override suspend fun chat(): ReadyChat = error("not used")
         override suspend fun embedder() = ReadyEmbedder(embedder, "emb")
         override suspend fun unloadChat() = Unit
     }
-    private fun pipelineWith(documents: com.akash.pocketmind.coremodel.DocumentRepository) = IngestPipeline(
+    private fun pipelineWith(documents: com.akash.pocketmind.coremodel.DocumentRepository, textExtractor: TextExtractor = extractor) = IngestPipeline(
         documents = documents,
         chunks = chunkRepo,
-        extractor = object : TextExtractor { override suspend fun extractPdf(path: String) = ExtractedText(pdfPages, pdfPages.size) },
+        extractor = textExtractor,
         importer = object : DocumentImporter {
             override suspend fun copyIntoApp(uri: String, destinationDir: String): ImportedFile {
                 val path = "$destinationDir/${Random.nextInt()}.pdf"
@@ -117,6 +124,28 @@ class IngestPipelineTest {
         pipeline.resumePending()
         assertEquals(listOf(stuck), scheduled)
         assertEquals(1, queueCleared)
+    }
+
+    @Test
+    fun pdfPageProgress_isSavedWhileReading_thenChunkProgressStartsAtZero() = runTest {
+        val seenWhileReading = mutableListOf<Pair<Int, Int>>()
+        val reading = object : TextExtractor {
+            override suspend fun extractPdf(path: String, onPage: suspend (Int, Int) -> Unit): ExtractedText {
+                pdfPages.forEachIndexed { i, _ ->
+                    onPage(i + 1, pdfPages.size)
+                    val d = docs.observeAll().first().single()
+                    assertEquals(DocumentStatus.IMPORTING, d.status)
+                    seenWhileReading += d.indexedChunks to d.chunkCount
+                }
+                return ExtractedText(pdfPages, pdfPages.size)
+            }
+        }
+        val id = assertIs<ImportResult.Added>(pipelineWith(docs, reading).importFile("content://p")).documentId
+        val firstEmbed = mutableListOf<Pair<Int, Int>>()
+        onEmbed = { docs.get(id)!!.let { if (firstEmbed.isEmpty()) firstEmbed += it.indexedChunks to it.chunkCount } }
+        pipelineWith(docs, reading).index(id)
+        assertEquals(listOf(1 to 2, 2 to 2), seenWhileReading)
+        assertEquals(0, firstEmbed.single().first)
     }
 
     @Test

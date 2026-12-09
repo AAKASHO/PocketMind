@@ -2,7 +2,14 @@ package com.akash.pocketmind.featurelibrary
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.akash.pocketmind.coremodel.Chunk
+import com.akash.pocketmind.coremodel.ChunkRepository
 import com.akash.pocketmind.coremodel.Document
+import com.akash.pocketmind.coremodel.SettingsRepository
+import com.akash.pocketmind.platform.FileOps
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import com.akash.pocketmind.coremodel.DocumentRepository
 import com.akash.pocketmind.coremodel.DocumentStatus
 import com.akash.pocketmind.ingest.ImportResult
@@ -15,16 +22,65 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class DocumentRow(val document: Document, val statusText: String, val progress: Float?, val canRetry: Boolean)
+data class DocumentRow(
+    val document: Document,
+    val statusText: String,
+    val progress: Float?,
+    val canRetry: Boolean,
+    val pinned: Boolean = false,
+    /** First lines of the document, shown on the card. */
+    val snippet: String? = null,
+)
 
 class LibraryViewModel(
     documents: DocumentRepository,
     private val pipeline: IngestPipeline,
+    private val chunks: ChunkRepository,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
 
-    val rows: StateFlow<List<DocumentRow>> = documents.observeAll()
-        .map { list -> list.map { it.toRow() } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Card text per document id; loaded once a document is READY. */
+    private val snippets = MutableStateFlow<Map<Long, String>>(emptyMap())
+
+    val rows: StateFlow<List<DocumentRow>> = combine(documents.observeAll(), settings.settings, snippets) { list, s, snips ->
+        list.map { it.toRow(pinned = it.id in s.pinnedDocumentIds, snippet = snips[it.id]) }
+            .sortedByDescending { it.pinned }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        // Load a short snippet for every READY document that does not have one yet.
+        viewModelScope.launch {
+            documents.observeAll().collect { list ->
+                val missing = list.filter { it.status == DocumentStatus.READY && it.id !in snippets.value }
+                if (missing.isEmpty()) return@collect
+                val loaded = missing.associate { d ->
+                    d.id to chunks.chunksOf(d.id).take(2).joinToString(" ") { it.text.trim() }
+                        .replace(Regex("#{1,3}\\s+"), "").replace(Regex("\\s+"), " ").take(160)
+                }
+                snippets.update { it + loaded }
+            }
+        }
+    }
+
+    fun togglePin(id: Long) = viewModelScope.launch {
+        settings.update { s -> s.copy(pinnedDocumentIds = if (id in s.pinnedDocumentIds) s.pinnedDocumentIds - id else s.pinnedDocumentIds + id) }
+    }
+
+    /** All passages of a document, for the "Chunks" sheet. */
+    suspend fun chunksOf(documentId: Long): List<Chunk> = chunks.chunksOf(documentId)
+
+    /** The text of a saved note, to edit it. */
+    fun noteText(document: Document): String = runCatching { FileOps.readText(document.localPath) }.getOrDefault("")
+
+    /** Saving an edited note replaces it: the old note and its index are removed, the new text is indexed. */
+    fun updateNote(oldId: Long, title: String, text: String) = viewModelScope.launch {
+        if (text.isBlank()) return@launch
+        val wasPinned = oldId in settings.settings.first().pinnedDocumentIds
+        pipeline.delete(oldId)
+        val r = pipeline.createNote(title, text)
+        if (r is ImportResult.Added && wasPinned) togglePin(r.documentId)
+        if (r is ImportResult.Failed) _message.value = r.message
+    }
 
     private val _message = MutableStateFlow<String?>(null)
     /** One-off message (duplicate, import failed). */
@@ -56,7 +112,7 @@ class LibraryViewModel(
     companion object {
         /** Status text from design §4.1. */
         fun statusText(d: Document): String = when (d.status) {
-            DocumentStatus.IMPORTING -> "Importing"
+            DocumentStatus.IMPORTING -> if (d.chunkCount > 0) "Reading page ${d.indexedChunks} of ${d.chunkCount}" else "Importing"
             DocumentStatus.INDEXING -> "Indexing ${d.indexedChunks}/${d.chunkCount}"
             DocumentStatus.READY -> buildString {
                 append("Ready")
@@ -66,15 +122,17 @@ class LibraryViewModel(
             DocumentStatus.FAILED -> "Failed" + (d.errorMessage?.let { ": $it" } ?: "")
         }
 
-        fun Document.toRow() = DocumentRow(
+        fun Document.toRow(pinned: Boolean = false, snippet: String? = null) = DocumentRow(
             document = this,
             statusText = statusText(this),
             progress = when (status) {
-                DocumentStatus.IMPORTING -> null
+                DocumentStatus.IMPORTING -> if (chunkCount == 0) null else indexedChunks.toFloat() / chunkCount
                 DocumentStatus.INDEXING -> if (chunkCount == 0) null else indexedChunks.toFloat() / chunkCount
                 else -> 1f
             }.takeIf { status == DocumentStatus.IMPORTING || status == DocumentStatus.INDEXING },
             canRetry = status == DocumentStatus.FAILED,
+            pinned = pinned,
+            snippet = snippet,
         )
     }
 }

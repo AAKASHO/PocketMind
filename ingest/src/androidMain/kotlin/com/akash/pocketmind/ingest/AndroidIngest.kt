@@ -17,6 +17,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -24,14 +25,17 @@ import java.io.File
 
 /** PDF text per page with PdfBox-Android (Apache 2.0). PdfRenderer cannot extract text before API 35. */
 class PdfBoxTextExtractor(private val context: Context) : TextExtractor {
-    override suspend fun extractPdf(path: String): ExtractedText = withContext(Dispatchers.IO) {
+    override suspend fun extractPdf(path: String, onPage: suspend (Int, Int) -> Unit): ExtractedText = withContext(Dispatchers.IO) {
         PDFBoxResourceLoader.init(context.applicationContext)
         PDDocument.load(File(path)).use { doc ->
             val stripper = PDFTextStripper()
             val pages = (1..doc.numberOfPages).map { page ->
+                ensureActive()
                 stripper.startPage = page
                 stripper.endPage = page
-                PageText(page, stripper.getText(doc))
+                val text = PageText(page, stripper.getText(doc))
+                onPage(page, doc.numberOfPages)
+                text
             }
             ExtractedText(pages, doc.numberOfPages)
         }

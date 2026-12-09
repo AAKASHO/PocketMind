@@ -23,6 +23,14 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun importing_showsPageProgress_whileThePdfIsRead() {
+        val reading = doc(DocumentStatus.IMPORTING, 12, 98)
+        assertEquals("Reading page 12 of 98", LibraryViewModel.statusText(reading))
+        assertEquals(12f / 98f, reading.toRow().progress)
+        assertNull(doc(DocumentStatus.IMPORTING).toRow().progress)
+    }
+
+    @Test
     fun progress_onlyWhileWorking() {
         assertEquals(0.3f, doc(DocumentStatus.INDEXING, 3, 10).toRow().progress)
         assertNull(doc(DocumentStatus.READY).toRow().progress)
