@@ -208,6 +208,9 @@ Java_com_akash_pocketmind_inferencellamacpp_NativeLlama_setSampler(
     if (temperature <= 0.0f) {
         llama_sampler_chain_add(chain, llama_sampler_init_greedy());
     } else {
+        // Small models loop without these: penalise the last 128 tokens, keep the 40 likeliest.
+        llama_sampler_chain_add(chain, llama_sampler_init_penalties(llama_vocab_n_tokens(s->vocab), 128, 1.15f, 0.0f, 0.0f));
+        llama_sampler_chain_add(chain, llama_sampler_init_top_k(40));
         llama_sampler_chain_add(chain, llama_sampler_init_top_p(top_p, 1));
         llama_sampler_chain_add(chain, llama_sampler_init_temp(temperature));
         llama_sampler_chain_add(chain, llama_sampler_init_dist(seed < 0 ? LLAMA_DEFAULT_SEED : (uint32_t) seed));

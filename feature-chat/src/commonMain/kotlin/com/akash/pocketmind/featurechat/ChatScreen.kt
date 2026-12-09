@@ -112,7 +112,8 @@ fun ChatScreen(
 
     LaunchedEffect(messages.size, state.live?.text?.length) {
         val count = messages.size + (if (state.live != null) 1 else 0)
-        if (count > 0) listState.animateScrollToItem(count - 1)
+        // Int.MAX_VALUE offset clamps to the very end of a tall last item, so its tail is never clipped.
+        if (count > 0) listState.scrollToItem(count - 1, Int.MAX_VALUE)
     }
 
     Column(modifier.fillMaxSize().statusBarsPadding().imePadding()) {

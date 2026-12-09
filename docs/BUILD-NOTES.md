@@ -258,3 +258,9 @@ Driven live on the POCO M4 5G (owner-reported):
 - Chat app bar status reads "On-device · Offline" (no model name shown yet).
 - Phase 2: shared `AppCard`/`IconTile`/restyled `Pill`; Library and Models cards redesigned (verified on device, dark mode). Still plain: Settings, Benchmark, first-run, note editor; light mode unverified; no Figma frames for these yet.
 - Phase 3: Settings (section cards, About links) and Benchmark restyled; Feather MIT credit added to the licences text. Verified on device (Xiaomi, Android) in dark and light. Not yet restyled: first-run screen, note editor. iOS not rebuilt with the new UI.
+
+## Chat fixes: clipped answer and answer quality
+- Chat list: `scrollToItem(last, Int.MAX_VALUE)` replaces `animateScrollToItem`, so the end of a tall last answer is never clipped (verified on phone).
+- Sampler (Android JNI + iOS): repetition penalty 1.15 over the last 128 tokens and top-k 40, ahead of top-p/temp. Stops the "rule of law" x3 loops small models fall into. Greedy path (benchmarks) unchanged.
+- System prompt: says it is offline with a knowledge cutoff, so recent-fact questions should carry an "may be out of date" caveat; asks for no repeated points. Test added in `AskQuestionUseCaseTest`.
+- Finding: only Qwen2.5-0.5B is installed on the test phone. It still hallucinates facts (e.g. wrong dates for a head of government) and ignores the cutoff caveat. 1.5B is the intended default; download it from the Models screen. No accuracy claim made.

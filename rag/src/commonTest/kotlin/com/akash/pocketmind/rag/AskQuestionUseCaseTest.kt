@@ -76,6 +76,12 @@ class AskQuestionUseCaseTest {
     }
 
     @Test
+    fun systemPrompt_admitsOutdatedKnowledge_andForbidsRepeats() {
+        assertTrue(PromptBuilder.SYSTEM_PROMPT.contains("out of date"))
+        assertTrue(PromptBuilder.SYSTEM_PROMPT.contains("never repeat"))
+    }
+
+    @Test
     fun lowVectorScore_butKeywordHit_stillAnswers() = runTest {
         val (ask, engine, chunks) = setup(floatArrayOf(-0.7f, -0.7f), keywordHits = listOf(1L))
         ask("weather?", AskOptions("emb", null, params)).toList()

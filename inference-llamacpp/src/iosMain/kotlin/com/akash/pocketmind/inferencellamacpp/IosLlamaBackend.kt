@@ -195,6 +195,9 @@ class IosLlamaBackend : LlamaBackend {
         if (temperature <= 0f) {
             llama_sampler_chain_add(chain, llama_sampler_init_greedy())
         } else {
+            // Small models loop without these: penalise the last 128 tokens, keep the 40 likeliest.
+            llama_sampler_chain_add(chain, llama_sampler_init_penalties(llama_vocab_n_tokens(s.vocab), 128, 1.15f, 0f, 0f))
+            llama_sampler_chain_add(chain, llama_sampler_init_top_k(40))
             llama_sampler_chain_add(chain, llama_sampler_init_top_p(topP, 1u))
             llama_sampler_chain_add(chain, llama_sampler_init_temp(temperature))
             llama_sampler_chain_add(chain, llama_sampler_init_dist(seed?.toUInt() ?: LLAMA_DEFAULT_SEED.toUInt()))
