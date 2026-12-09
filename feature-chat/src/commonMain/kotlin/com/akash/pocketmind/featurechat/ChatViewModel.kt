@@ -48,7 +48,19 @@ data class LiveAnswer(
     val status: String? = "Thinking…",
 )
 
+/** What the user wants done with their message (the prototype's four composer modes). */
+enum class ChatMode(val label: String, val placeholder: String, private val instruction: String?) {
+    Ask("Ask Library", "Ask your PDFs and notes offline…", null),
+    Summarise("Summarise", "Paste text or name a note to summarise…", "Summarise the following clearly and briefly:\n\n"),
+    Rewrite("Rewrite", "Paste prose to tighten and clarify offline…", "Rewrite the following to be clearer and tighter, keeping the meaning:\n\n"),
+    Brainstorm("Brainstorm", "Topic or problem to brainstorm locally…", "Brainstorm a short list of distinct ideas for:\n\n");
+
+    /** The text sent to the model: Ask is unchanged, other modes add a short instruction. */
+    fun wrap(question: String): String = (instruction ?: "") + question
+}
+
 data class ChatUiState(
+    val mode: ChatMode = ChatMode.Ask,
     val conversationId: Long? = null,
     val input: String = "",
     val live: LiveAnswer? = null,
@@ -61,7 +73,7 @@ data class ChatUiState(
 
 /**
  * Ask → stream → save. Stop cancels the job; the partial answer is saved as Cancelled.
- * Only the current question (plus, if it fits, the last exchange) goes into the prompt.
+ * The current question plus as many earlier exchanges as fit goes into the prompt (chat memory).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModel(
@@ -106,6 +118,8 @@ class ChatViewModel(
 
     fun onInputChange(text: String) = _state.update { it.copy(input = text) }
 
+    fun setMode(mode: ChatMode) = _state.update { it.copy(mode = mode) }
+
     fun dismissError() = _state.update { it.copy(error = null, needsModel = false) }
 
     fun setScope(documentId: Long?) {
@@ -120,7 +134,7 @@ class ChatViewModel(
 
     fun newConversation() {
         stop()
-        _state.update { ChatUiState(scopeDocumentId = it.scopeDocumentId) }
+        _state.update { ChatUiState(scopeDocumentId = it.scopeDocumentId, mode = it.mode) }
     }
 
     fun deleteConversation(id: Long) {
@@ -134,7 +148,8 @@ class ChatViewModel(
         val question = _state.value.input.trim()
         if (question.isEmpty() || _state.value.isAnswering) return
         _state.update { it.copy(input = "", live = LiveAnswer(question), error = null) }
-        answerJob = viewModelScope.launch { answer(question) }
+        val mode = _state.value.mode
+        answerJob = viewModelScope.launch { answer(question, mode.wrap(question)) }
     }
 
     /** Stop button: generation halts within one batch/token; the partial answer is kept. */
@@ -143,7 +158,8 @@ class ChatViewModel(
         answerJob = null
     }
 
-    private suspend fun answer(question: String) {
+    /** [question] is what the user typed (saved and shown); [prompt] is what the model receives. */
+    private suspend fun answer(question: String, prompt: String) {
         var conversationId = _state.value.conversationId
         var saved = false
         var text = ""
@@ -169,11 +185,12 @@ class ChatViewModel(
         try {
             val s = settings.settings.first()
             val scope = _state.value.scopeDocumentId
-            // Follow-up context (setting, on by default). An old fixed "not found" reply is never sent back: small models copy it.
-            val previous = conversationId?.takeIf { s.includePreviousExchange }
-                ?.let { conversations.lastExchange(it) }
-                ?.takeIf { (_, a) -> a.text != PromptBuilder.NOT_FOUND && a.text.isNotBlank() }
-                ?.let { (q, a) -> q.text to a.text.take(800) }
+            // Chat memory (setting, on by default): the last few exchanges, trimmed to fit the context later.
+            // An old fixed "not found" reply is never sent back: small models copy it.
+            val history = conversationId?.takeIf { s.includePreviousExchange }
+                ?.let { conversations.recentExchanges(it, MEMORY_EXCHANGES) }.orEmpty()
+                .filter { (_, a) -> a.text != PromptBuilder.NOT_FOUND && a.text.isNotBlank() }
+                .map { (q, a) -> q.text.take(400) to a.text.take(600) }
             if (conversationId == null) {
                 conversationId = conversations.createConversation(question.take(60), scope)
                 _state.update { it.copy(conversationId = conversationId) }
@@ -189,9 +206,9 @@ class ChatViewModel(
                 embeddingModelId = embeddingModelId,
                 documentScopeId = scope,
                 sampling = SamplingParams(s.temperature, topP = 0.9f, maxTokens = s.answerLength.maxTokens),
-                previousExchange = previous,
+                history = history,
             )
-            ask(question, options).collect { event ->
+            ask(prompt, options).collect { event ->
                 when (event) {
                     AnswerEvent.Searching -> setLive { it.copy(status = "Searching your documents…") }
                     is AnswerEvent.Sources -> { sources = event.hits; setLive { it.copy(sources = event.hits, status = "Reading sources…") } }
@@ -230,3 +247,6 @@ class ChatViewModel(
         stop()
     }
 }
+
+/** How many earlier question+answer pairs a chat sends along; the prompt builder trims to what fits. */
+private const val MEMORY_EXCHANGES = 6

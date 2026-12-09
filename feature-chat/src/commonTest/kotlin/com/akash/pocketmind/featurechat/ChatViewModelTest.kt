@@ -86,6 +86,18 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun recentExchanges_areAllSent_oldestFirst_forChatMemory() = runTest(dispatcher) {
+        val vm = viewModel()
+        ask(vm, "How do I reset it?")
+        ask(vm, "How do I reset it?")
+        ask(vm, "How do I reset it?")
+        assertEquals(
+            listOf(Role.System, Role.User, Role.Assistant, Role.User, Role.Assistant, Role.User),
+            engine.lastRequest!!.messages.map { it.role },
+        )
+    }
+
+    @Test
     fun previousExchange_off_sendsOnlyTheQuestion() = runTest(dispatcher) {
         val vm = viewModel(AppSettings(includePreviousExchange = false))
         ask(vm, "How do I reset it?")

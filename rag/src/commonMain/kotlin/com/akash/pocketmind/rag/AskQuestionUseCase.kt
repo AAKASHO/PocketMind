@@ -24,7 +24,8 @@ data class AskOptions(
     /** One document to talk to (its passages are always used), or null for all documents. */
     val documentScopeId: Long?,
     val sampling: SamplingParams,
-    val previousExchange: Pair<String, String>? = null,
+    /** Earlier question + answer pairs of this chat, oldest first; trimmed to fit the context. */
+    val history: List<Pair<String, String>> = emptyList(),
     val topK: Int = 4,
     /**
      * All-documents scope: passages are added only if the best cosine reaches this or a keyword
@@ -63,7 +64,7 @@ class AskQuestionUseCase(
             if (relevant) result.hits else emptyList()
         }.orEmpty()
         val prompt = PromptBuilder(contextSize) { engine.countTokens(it) }
-            .build(question, hits, options.sampling.maxTokens, options.previousExchange)
+            .build(question, hits, options.sampling.maxTokens, options.history)
         if (prompt.usedChunks.isNotEmpty()) emit(AnswerEvent.Sources(prompt.usedChunks))
         engine.generate(prompt.request, options.sampling).collect { event ->
             when (event) {

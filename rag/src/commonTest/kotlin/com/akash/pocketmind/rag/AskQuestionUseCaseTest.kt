@@ -122,9 +122,27 @@ class AskQuestionUseCaseTest {
     @Test
     fun promptDropsPreviousExchangeBeforeChunks() = runTest {
         val hits = (1..3).map { ChunkHit(Chunk(it.toLong(), 1, it, null, "y".repeat(1600)), "Doc", 0.9f) }
-        val previous = "old question" to "z".repeat(2000)
+        val previous = listOf("old question" to "z".repeat(2000))
         val built = PromptBuilder(2048) { (it.length + 3) / 4 }.build("q?", hits, 400, previous)
-        assertEquals(false, built.usedPreviousExchange)
+        assertEquals(0, built.usedHistory)
         assertEquals(3, built.usedChunks.size)
+    }
+
+    @Test
+    fun history_keepsOrder_andDropsOldestFirstWhenFull() = runTest {
+        val history = (1..4).map { "q$it" to "a$it " + "w".repeat(1500) }
+        val built = PromptBuilder(2048) { (it.length + 3) / 4 }.build("now?", emptyList(), 400, history)
+        val users = built.request.messages.filter { it.role == com.akash.pocketmind.inferenceapi.Role.User }.map { it.content }
+        assertTrue(built.usedHistory in 1..3)
+        assertEquals("q4", users[users.size - 2])
+        assertEquals("now?", users.last())
+    }
+
+    @Test
+    fun history_allKept_whenItFits() = runTest {
+        val history = (1..3).map { "q$it" to "a$it" }
+        val built = PromptBuilder(2048) { (it.length + 3) / 4 }.build("now?", emptyList(), 400, history)
+        assertEquals(3, built.usedHistory)
+        assertEquals(1 + 6 + 1, built.request.messages.size)
     }
 }

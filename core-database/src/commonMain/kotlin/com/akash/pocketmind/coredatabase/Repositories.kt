@@ -4,6 +4,7 @@ import com.akash.pocketmind.corecommon.AppClock
 import com.akash.pocketmind.coremodel.BenchmarkRepository
 import com.akash.pocketmind.coremodel.BenchmarkRun
 import com.akash.pocketmind.coremodel.Chunk
+import com.akash.pocketmind.coremodel.pairExchanges
 import com.akash.pocketmind.coremodel.ChunkHit
 import com.akash.pocketmind.coremodel.ChunkRepository
 import com.akash.pocketmind.coremodel.Conversation
@@ -58,6 +59,9 @@ class RoomChunkRepository(db: PocketMindDatabase) : ChunkRepository {
         dao.withoutVectors(documentId, modelId, limit).map { Chunk(it.id, it.documentId, it.ordinal, it.page, it.text) }
 
     override suspend fun chunkCount(documentId: Long) = dao.count(documentId)
+
+    override suspend fun chunksOf(documentId: Long): List<Chunk> =
+        dao.forDocument(documentId).map { Chunk(it.id, it.documentId, it.ordinal, it.page, it.text) }
 
     override suspend fun loadVectors(modelId: String, documentId: Long?): List<Pair<Long, FloatArray>> =
         (if (documentId == null) dao.allVectors(modelId) else dao.vectorsForDocument(modelId, documentId))
@@ -126,11 +130,8 @@ class RoomConversationRepository(db: PocketMindDatabase, private val clock: AppC
     override suspend fun saveSources(messageId: Long, sources: List<Triple<Int, Long, Float>>) =
         dao.insertSources(sources.map { (rank, chunkId, score) -> MessageSourceEntity(messageId, chunkId, rank, score) })
 
-    override suspend fun lastExchange(conversationId: Long): Pair<Message, Message>? {
-        val (answer, question) = dao.lastTwo(conversationId).takeIf { it.size == 2 } ?: return null
-        if (question.role != Role.User.name || answer.role != Role.Assistant.name) return null
-        return question.toDomain(emptyList()) to answer.toDomain(emptyList())
-    }
+    override suspend fun recentExchanges(conversationId: Long, max: Int): List<Pair<Message, Message>> =
+        pairExchanges(dao.lastMessages(conversationId, max * 3).asReversed().map { it.toDomain(emptyList()) }, max)
 
     override suspend fun deleteConversation(id: Long) = dao.delete(id)
 }

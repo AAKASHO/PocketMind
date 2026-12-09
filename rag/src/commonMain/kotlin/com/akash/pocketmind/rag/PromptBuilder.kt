@@ -5,12 +5,12 @@ import com.akash.pocketmind.inferenceapi.ChatMessage
 import com.akash.pocketmind.inferenceapi.ChatRequest
 import com.akash.pocketmind.inferenceapi.Role
 
-data class BuiltPrompt(val request: ChatRequest, val usedChunks: List<ChunkHit>, val usedPreviousExchange: Boolean, val tokens: Int)
+data class BuiltPrompt(val request: ChatRequest, val usedChunks: List<ChunkHit>, val usedHistory: Int, val tokens: Int)
 
 /**
  * Builds the grounded prompt within the context budget (design §5.5, 2048 tokens):
- * system ~120, chunks 4 × ~250, previous exchange 0–200, question, answer reserve.
- * Uses the engine's exact token count; drops the previous exchange first, then the
+ * system ~120, chunks 4 × ~250, earlier chat turns (as many as fit), question, answer reserve.
+ * Uses the engine's exact token count; drops the oldest earlier turns first, then the
  * lowest-ranked chunks, until it fits.
  */
 class PromptBuilder(
@@ -21,34 +21,34 @@ class PromptBuilder(
         question: String,
         chunks: List<ChunkHit>,
         answerReserve: Int,
-        previous: Pair<String, String>? = null,
+        history: List<Pair<String, String>> = emptyList(),
     ): BuiltPrompt {
         // Chat template overhead (role markers) per message.
         val templateOverhead = 16
         val budget = contextSize - answerReserve - templateOverhead
         var used = chunks
-        var usePrevious = previous != null
+        var kept = history
         while (true) {
-            val request = request(question, used, if (usePrevious) previous else null)
+            val request = request(question, used, kept)
             var total = 0
             for (m in request.messages) total += countTokens(m.content) + 4
-            if (total <= budget || (used.isEmpty() && !usePrevious)) {
-                return BuiltPrompt(request, used, usePrevious, total)
+            if (total <= budget || (used.isEmpty() && kept.isEmpty())) {
+                return BuiltPrompt(request, used, kept.size, total)
             }
-            if (usePrevious) usePrevious = false else used = used.dropLast(1)
+            if (kept.isNotEmpty()) kept = kept.drop(1) else used = used.dropLast(1)
         }
     }
 
-    private fun request(question: String, chunks: List<ChunkHit>, previous: Pair<String, String>?): ChatRequest {
+    private fun request(question: String, chunks: List<ChunkHit>, history: List<Pair<String, String>>): ChatRequest {
         val sources = chunks.mapIndexed { i, hit ->
             val where = hit.chunk.page?.let { "${hit.documentTitle}, page $it" } ?: hit.documentTitle
             "[${i + 1}] ($where)\n${hit.chunk.text}"
         }.joinToString("\n\n")
         val messages = buildList {
             add(ChatMessage(Role.System, SYSTEM_PROMPT))
-            if (previous != null) {
-                add(ChatMessage(Role.User, previous.first))
-                add(ChatMessage(Role.Assistant, previous.second))
+            for ((q, a) in history) {
+                add(ChatMessage(Role.User, q))
+                add(ChatMessage(Role.Assistant, a))
             }
             add(ChatMessage(Role.User, if (chunks.isEmpty()) question else "Sources:\n$sources\n\nQuestion: $question"))
         }

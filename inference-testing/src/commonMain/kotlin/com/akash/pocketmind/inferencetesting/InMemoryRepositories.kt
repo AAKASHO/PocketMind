@@ -2,6 +2,7 @@ package com.akash.pocketmind.inferencetesting
 
 import com.akash.pocketmind.coremodel.AppSettings
 import com.akash.pocketmind.coremodel.BenchmarkRepository
+import com.akash.pocketmind.coremodel.pairExchanges
 import com.akash.pocketmind.coremodel.BenchmarkRun
 import com.akash.pocketmind.coremodel.Chunk
 import com.akash.pocketmind.coremodel.ChunkHit
@@ -75,6 +76,7 @@ class InMemoryChunkRepository : ChunkRepository {
     override suspend fun chunksWithoutVectors(documentId: Long, modelId: String, limit: Int) =
         chunks.values.filter { it.documentId == documentId && (modelId to it.id) !in vectors }.sortedBy { it.ordinal }.take(limit)
     override suspend fun chunkCount(documentId: Long) = chunks.values.count { it.documentId == documentId }
+    override suspend fun chunksOf(documentId: Long) = chunks.values.filter { it.documentId == documentId }.sortedBy { it.ordinal }
     override suspend fun loadVectors(modelId: String, documentId: Long?) =
         vectors.filterKeys { it.first == modelId }
             .filter { (key, _) -> documentId == null || chunks[key.second]?.documentId == documentId }
@@ -128,11 +130,8 @@ class InMemoryConversationRepository(private val chunks: InMemoryChunkRepository
     override suspend fun saveSources(messageId: Long, sources: List<Triple<Int, Long, Float>>) {
         this.sources.value = this.sources.value + (messageId to sources)
     }
-    override suspend fun lastExchange(conversationId: Long): Pair<Message, Message>? {
-        val list = messages.value.values.filter { it.conversationId == conversationId }.sortedBy { it.id }.takeLast(2)
-        if (list.size < 2 || list[0].role != Role.User || list[1].role != Role.Assistant) return null
-        return list[0] to list[1]
-    }
+    override suspend fun recentExchanges(conversationId: Long, max: Int): List<Pair<Message, Message>> =
+        pairExchanges(messages.value.values.filter { it.conversationId == conversationId }.sortedBy { it.id }, max)
     override suspend fun deleteConversation(id: Long) {
         conversations.value = conversations.value - id
         messages.value = messages.value.filterValues { it.conversationId != id }

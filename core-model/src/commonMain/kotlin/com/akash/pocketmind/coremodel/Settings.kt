@@ -15,4 +15,6 @@ data class AppSettings(
     val activeChatModelId: String? = null,
     val activeEmbeddingModelId: String? = null,
     val firstRunDone: Boolean = false,
+    /** Library items the user pinned to the top. */
+    val pinnedDocumentIds: Set<Long> = emptySet(),
 )

@@ -55,6 +55,9 @@ interface ChunkDao {
     @Query("SELECT COUNT(*) FROM chunks WHERE documentId = :documentId")
     suspend fun count(documentId: Long): Int
 
+    @Query("SELECT * FROM chunks WHERE documentId = :documentId ORDER BY ordinal")
+    suspend fun forDocument(documentId: Long): List<ChunkEntity>
+
     @Query("SELECT COUNT(*) FROM chunks")
     suspend fun totalCount(): Int
 
@@ -131,8 +134,8 @@ interface ConversationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSources(sources: List<MessageSourceEntity>)
 
-    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY createdAt DESC, id DESC LIMIT 2")
-    suspend fun lastTwo(conversationId: Long): List<MessageEntity>
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    suspend fun lastMessages(conversationId: Long, limit: Int): List<MessageEntity>
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun delete(id: Long)

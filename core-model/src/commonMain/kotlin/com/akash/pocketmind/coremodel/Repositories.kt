@@ -1,5 +1,6 @@
 package com.akash.pocketmind.coremodel
 
+import com.akash.pocketmind.inferenceapi.Role
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -25,6 +26,8 @@ interface ChunkRepository {
     suspend fun insertVectors(modelId: String, vectors: Map<Long, FloatArray>)
     suspend fun chunksWithoutVectors(documentId: Long, modelId: String, limit: Int): List<Chunk>
     suspend fun chunkCount(documentId: Long): Int
+    /** All chunks of one document in reading order (for the library "chunks" and index-preview sheets). */
+    suspend fun chunksOf(documentId: Long): List<Chunk>
     /** All vectors for [modelId], optionally only from one document. */
     suspend fun loadVectors(modelId: String, documentId: Long? = null): List<Pair<Long, FloatArray>>
     /** Keyword search (FTS), best first. */
@@ -41,8 +44,8 @@ interface ConversationRepository {
     suspend fun addMessage(message: Message): Long
     suspend fun updateMessage(message: Message)
     suspend fun saveSources(messageId: Long, sources: List<Triple<Int, Long, Float>>)
-    /** The latest user question + answer, for optional one-exchange memory. */
-    suspend fun lastExchange(conversationId: Long): Pair<Message, Message>?
+    /** Up to [max] latest completed question + answer pairs, oldest first, for chat memory. */
+    suspend fun recentExchanges(conversationId: Long, max: Int): List<Pair<Message, Message>>
     suspend fun deleteConversation(id: Long)
 }
 
@@ -62,4 +65,24 @@ interface BenchmarkRepository {
 interface SettingsRepository {
     val settings: Flow<AppSettings>
     suspend fun update(transform: (AppSettings) -> AppSettings)
+}
+
+/**
+ * Pairs a chronological message list into (question, answer) exchanges. A question with no answer
+ * after it (cancelled or failed) is skipped; the newest [max] pairs are kept, oldest first.
+ */
+fun pairExchanges(chronological: List<Message>, max: Int): List<Pair<Message, Message>> {
+    val pairs = mutableListOf<Pair<Message, Message>>()
+    var i = 0
+    while (i < chronological.size - 1) {
+        val q = chronological[i]
+        val a = chronological[i + 1]
+        if (q.role == Role.User && a.role == Role.Assistant) {
+            pairs += q to a
+            i += 2
+        } else {
+            i += 1
+        }
+    }
+    return pairs.takeLast(max)
 }
