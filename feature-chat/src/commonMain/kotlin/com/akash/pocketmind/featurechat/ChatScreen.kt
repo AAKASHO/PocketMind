@@ -53,6 +53,31 @@ import com.akash.pocketmind.inferenceapi.Role
 /** A passage to show in the source sheet. */
 data class SourcePassage(val title: String, val chunk: Chunk?)
 
+/** One source chip: [label] is what the chip shows, [openLabel]/[chunk] what its passage sheet opens. */
+private data class SourceChip(val label: String, val openLabel: String, val chunk: Chunk?)
+
+/** Raw per-passage data before grouping. */
+private data class SourceChipData(val documentTitle: String?, val chunk: Chunk?, val openLabel: String)
+
+/**
+ * Collapses several passages from the same document into one chip (keeping the best-ranked one),
+ * so a four-chunk answer from a single file shows one "Resume" chip, not four look-alikes. Long
+ * file-name titles are shortened for the chip.
+ */
+private fun sourceChips(sources: List<SourceChipData>): List<SourceChip> =
+    sources.groupBy { it.documentTitle }.map { (title, group) ->
+        val best = group.first()
+        val shortTitle = shortenSourceTitle(title)
+        val label = if (group.size > 1) "$shortTitle (${group.size})" else shortTitle
+        SourceChip(label = label, openLabel = best.openLabel, chunk = best.chunk)
+    }
+
+private fun shortenSourceTitle(title: String?, maxChars: Int = 22): String {
+    if (title == null) return "Deleted document"
+    val clean = title.replace('_', ' ').removeSuffix(".pdf").trim()
+    return if (clean.length <= maxChars) clean else clean.take(maxChars).trimEnd() + "…"
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(
@@ -190,8 +215,11 @@ private fun MessageBubble(message: Message, onSource: (SourcePassage) -> Unit, o
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                message.sources.forEach { s ->
-                    Pill("[${s.rank}] ${s.label}", onClick = { onSource(SourcePassage(s.label, s.chunk)) })
+                // One chip per source document, not one per passage: several passages from the same
+                // file previously rendered as several near-identical chips ("the same attachment
+                // multiple times"). Tapping opens the best-ranked passage from that document.
+                sourceChips(message.sources.map { SourceChipData(it.documentTitle, it.chunk, it.label) }).forEach { chip ->
+                    Pill(chip.label, onClick = { onSource(SourcePassage(chip.openLabel, chip.chunk)) })
                 }
                 Box {
                     Pill("⋯", onClick = { menu = true })
@@ -216,12 +244,10 @@ private fun MessageBubble(message: Message, onSource: (SourcePassage) -> Unit, o
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LiveBubble(live: LiveAnswer, onSource: (SourcePassage) -> Unit) {
+    // The question is already committed to the message list and rendered there as a user bubble,
+    // so the live bubble shows only the assistant's in-progress answer -- rendering live.question
+    // here too made every just-sent message appear twice.
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        Box(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentAlignment = Alignment.CenterEnd) {
-            Box(Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp)).padding(12.dp)) {
-                Text(live.question, style = MaterialTheme.typography.bodyLarge)
-            }
-        }
         Box(Modifier.widthIn(max = 340.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)).padding(12.dp)) {
             Column {
                 live.status?.let {
@@ -231,9 +257,13 @@ private fun LiveBubble(live: LiveAnswer, onSource: (SourcePassage) -> Unit) {
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-            live.sources.forEachIndexed { i, hit ->
-                val label = hit.chunk.page?.let { "${hit.documentTitle}, p. $it" } ?: hit.documentTitle
-                Pill("[${i + 1}] $label", onClick = { onSource(SourcePassage(label, hit.chunk)) })
+            sourceChips(
+                live.sources.map { hit ->
+                    val openLabel = hit.chunk.page?.let { "${hit.documentTitle}, p. $it" } ?: hit.documentTitle
+                    SourceChipData(hit.documentTitle, hit.chunk, openLabel)
+                },
+            ).forEach { chip ->
+                Pill(chip.label, onClick = { onSource(SourcePassage(chip.openLabel, chip.chunk)) })
             }
         }
     }

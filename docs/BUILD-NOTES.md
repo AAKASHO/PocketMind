@@ -224,3 +224,19 @@ screen-unlock timing dance -- confirmed by re-running `core-database:connectedDe
 (One retry was still needed once -- the very first attempt hit the same MIUI popup gate, screen genuinely unlocked at the time; inconsistent, not fully understood, but reliable on retry.)
 
 The debug-only in-app `SmokeTest`/`ChatSmokeTest` workaround (added when `adb install` was still blocked) is no longer strictly necessary for Android now that this is fixed, but left in place -- harmless (debug builds only) and still useful as a fast manual check without touching `connectedAndroidTest`.
+
+## 2026-12-09 (later) — Chat made production-smooth: driven live on-device, 3 real UI bugs fixed
+
+Now that `adb install` + `adb shell input` work (USB debugging security setting), drove the real
+Chat UI on the POCO M4 5G with scripted taps/typing (coords resolved from `uiautomator dump`, not
+guessed) and verified each fix with a screenshot. Bugs found by actually using it:
+
+1. **Big gap between the input bar and the keyboard.** Nested Scaffolds double-counted window insets: `MainActivity` wrapped `App()` in an extra `Scaffold` (added only for a debug FAB), `App()` has its own `Scaffold` with the bottom `NavigationBar`, and `ChatScreen` adds `imePadding()`. The IME inset was applied without consuming the nav-bar inset, so the input floated a nav-bar-height gap above the keyboard. Fixed by (a) removing the extra `MainActivity` Scaffold -- `setContent { App() }` now -- and (b) `consumeWindowInsets(padding)` on `App`'s Scaffold content so `imePadding()` adds only the keyboard overlap. Verified flush on device.
+2. **Every just-sent message showed twice during generation.** The user question is committed to the message list (rendered as a user bubble) *and* `LiveBubble` rendered `live.question` again as a header. Removed the question header from `LiveBubble`; it now shows only the streaming answer.
+3. **Sources from one document showed as several near-identical chips ("attachment multiple times").** A 4-chunk answer from a single file rendered 4 look-alike chips. Added `sourceChips()` which groups passages by document (one chip per document, e.g. "Akash Kumar Android De… (4)"), shortens long file-name titles, and opens the best-ranked passage on tap. Applied to both the live and committed bubbles.
+
+Also removed the dead debug `SmokeTest.kt` / `ChatSmokeTest.kt` + the FAB (workarounds from when `adb install` was blocked; proper `connectedAndroidTest` works now).
+
+Observed but not a code bug: the 0.5B model sometimes returns an empty/degenerate answer for an odd instruction ("...Just acknowledge."), correctly caught by the existing degenerate-answer guard and replaced with a "couldn't put together a clear answer" message. Follow-up context *is* wired (a follow-up turn produced "I understand the question now…", showing the previous exchange reached the model); the model just isn't strong enough to always use it. These are model-capability limits, documented, not fixed in code.
+
+90/90 unit tests still green; verified live on device.

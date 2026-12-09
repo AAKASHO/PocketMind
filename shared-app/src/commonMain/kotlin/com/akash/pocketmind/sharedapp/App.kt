@@ -1,6 +1,7 @@
 package com.akash.pocketmind.sharedapp
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,7 +74,11 @@ fun App() {
                 }
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            // consumeWindowInsets tells children the nav bar area is already handled by this
+            // Scaffold's bottomBar padding, so ChatScreen's imePadding() adds only the part of the
+            // keyboard that extends past it. Without this the input floats a nav-bar-height gap
+            // above the keyboard.
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 when (tab) {
                     Tab.Chat -> ChatScreen(
                         viewModel = koinViewModel(),
