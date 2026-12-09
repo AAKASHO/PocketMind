@@ -79,6 +79,9 @@ fun startPocketMind() {
     startKoin { modules(iosModule, commonModule) }
     // Finish indexing left over from the last session (iOS has no WorkManager).
     resumePendingIndexing()
+    if (platform.Foundation.NSProcessInfo.processInfo.arguments.contains("--run-smoke-test")) {
+        IosSmokeTest.run()
+    }
 }
 
 /** Also called from the BGProcessingTask handler registered in Swift. */

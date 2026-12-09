@@ -208,3 +208,19 @@ Xcode 26.3 installed (owner moved it from Downloads, ran `sudo xcode-select -s .
 
 ### Not committed (abandoned mid-approach, left for the record)
 `androidApp/.../ChatSmokeTest.kt` and a `MainActivity.kt` intent-extra hook to trigger it: a plan to drive the real `ChatViewModel` against the on-device DB/model without needing taps (HyperOS blocks `adb shell input tap` on this phone). Superseded by the decision to verify the Chat fixes by pivoting to iOS for the rest of tonight; the code was never run or verified, so it was deliberately left uncommitted rather than committed as "done". Safe to pick up, finish, and commit later, or discard.
+
+## 2026-12-09 (later) — USB debugging (Security settings) fixed; official instrumented tests pass
+
+Owner enabled HyperOS's "USB debugging (Security settings)" (the second, separate toggle from
+plain USB debugging, needs a Mi Account). `adb install` now works cleanly with no popup, no
+screen-unlock timing dance -- confirmed by re-running `core-database:connectedDebugAndroidTest`
+(3/3) and, for the first time as a real instrumented test rather than the in-app workaround,
+`inference-llamacpp:connectedDebugAndroidTest` (`LlamaDeviceTest`, 4/4) on the POCO M4 5G:
+- `loadGenerate_streamsText`: "Hello! How can I help you today?", prefillMs=105, ttftMs=107, decodeMs=286 (9 tokens)
+- `cancelMidPrefill_returnsQuickly_andEngineStaysUsable`: stop latency 394 ms, engine usable immediately after
+- `corruptFile_givesModelLoadException_notACrash`: clean ModelLoadException both for a non-GGUF file and a truncated real GGUF header
+- `embeddings_areNormalised_andSimilarTextsAreCloser`: dims=384, load=348 ms, sim(related)=0.942, sim(unrelated)=0.374
+
+(One retry was still needed once -- the very first attempt hit the same MIUI popup gate, screen genuinely unlocked at the time; inconsistent, not fully understood, but reliable on retry.)
+
+The debug-only in-app `SmokeTest`/`ChatSmokeTest` workaround (added when `adb install` was still blocked) is no longer strictly necessary for Android now that this is fixed, but left in place -- harmless (debug builds only) and still useful as a fast manual check without touching `connectedAndroidTest`.

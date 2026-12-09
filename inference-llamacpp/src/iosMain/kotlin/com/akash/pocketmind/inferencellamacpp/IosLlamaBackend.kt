@@ -9,7 +9,7 @@ import com.akash.pocketmind.llama.LLAMA_DEFAULT_SEED
 import com.akash.pocketmind.llama.LLAMA_LOAD_MODE_MMAP
 import com.akash.pocketmind.llama.LLAMA_PROCESS_TYPE_DECODE
 import com.akash.pocketmind.llama.llama_backend_init
-import com.akash.pocketmind.llama.llama_batch_ext
+import cnames.structs.llama_batch_ext
 import com.akash.pocketmind.llama.llama_batch_ext_add_token
 import com.akash.pocketmind.llama.llama_batch_ext_clear
 import com.akash.pocketmind.llama.llama_batch_ext_free
@@ -18,7 +18,7 @@ import com.akash.pocketmind.llama.llama_batch_ext_set_output_logits
 import com.akash.pocketmind.llama.llama_batch_ext_set_pos
 import com.akash.pocketmind.llama.llama_chat_apply_template
 import com.akash.pocketmind.llama.llama_chat_message
-import com.akash.pocketmind.llama.llama_context
+import cnames.structs.llama_context
 import com.akash.pocketmind.llama.llama_context_default_params
 import com.akash.pocketmind.llama.llama_free
 import com.akash.pocketmind.llama.llama_get_embeddings_ith
@@ -26,7 +26,7 @@ import com.akash.pocketmind.llama.llama_get_embeddings_seq
 import com.akash.pocketmind.llama.llama_get_memory
 import com.akash.pocketmind.llama.llama_init_from_model
 import com.akash.pocketmind.llama.llama_memory_clear
-import com.akash.pocketmind.llama.llama_model
+import cnames.structs.llama_model
 import com.akash.pocketmind.llama.llama_model_chat_template
 import com.akash.pocketmind.llama.llama_model_default_params
 import com.akash.pocketmind.llama.llama_model_free
@@ -49,7 +49,7 @@ import com.akash.pocketmind.llama.llama_sampler_sample
 import com.akash.pocketmind.llama.llama_token_to_piece
 import com.akash.pocketmind.llama.llama_tokenVar
 import com.akash.pocketmind.llama.llama_tokenize
-import com.akash.pocketmind.llama.llama_vocab
+import cnames.structs.llama_vocab
 import com.akash.pocketmind.llama.llama_vocab_is_eog
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
