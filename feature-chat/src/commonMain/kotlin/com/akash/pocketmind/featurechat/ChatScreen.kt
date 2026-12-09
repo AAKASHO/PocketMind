@@ -67,9 +67,9 @@ private data class SourceChipData(val documentTitle: String?, val chunk: Chunk?,
 private fun sourceChips(sources: List<SourceChipData>): List<SourceChip> =
     sources.groupBy { it.documentTitle }.map { (title, group) ->
         val best = group.first()
-        val shortTitle = shortenSourceTitle(title)
-        val label = if (group.size > 1) "$shortTitle (${group.size})" else shortTitle
-        SourceChip(label = label, openLabel = best.openLabel, chunk = best.chunk)
+        // One chip per source document, labelled with just the document name -- the passage count
+        // is noise to the reader; tapping opens the best-ranked passage.
+        SourceChip(label = shortenSourceTitle(title), openLabel = best.openLabel, chunk = best.chunk)
     }
 
 private fun shortenSourceTitle(title: String?, maxChars: Int = 22): String {
