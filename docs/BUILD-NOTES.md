@@ -256,3 +256,4 @@ Driven live on the POCO M4 5G (owner-reported):
 - Code: `Theme.kt` rewritten (warm neutrals + deep teal, type scale, shapes), new `Icons.kt` (Feather-style outline icons, MIT, (c) Cole Bemis; add to licences screen), `App.kt` icon nav bar, `ChatScreen.kt` redesigned (app bar with offline status, suggestion empty state, teal user bubble, flat assistant text with avatar, source cards, pill input with circular send/stop).
 - Not yet done: Library/Models/Settings/Benchmark/First-run screens restyle; on-device verification (phone was not connected to adb); Figma frames for those screens.
 - Chat app bar status reads "On-device · Offline" (no model name shown yet).
+- Phase 2: shared `AppCard`/`IconTile`/restyled `Pill`; Library and Models cards redesigned (verified on device, dark mode). Still plain: Settings, Benchmark, first-run, note editor; light mode unverified; no Figma frames for these yet.

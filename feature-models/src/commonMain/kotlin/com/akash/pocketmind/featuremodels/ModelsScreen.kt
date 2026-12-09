@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.akash.pocketmind.coredesignsystem.AppCard
 import com.akash.pocketmind.coredesignsystem.ConfirmDialog
 import com.akash.pocketmind.coredesignsystem.Pill
 import com.akash.pocketmind.coredesignsystem.ProgressLine
@@ -41,13 +41,13 @@ fun ModelsScreen(viewModel: ModelsViewModel, modifier: Modifier = Modifier) {
     var confirmDelete by remember { mutableStateOf<ModelItem?>(null) }
     // Android 13+: ask to show the download-progress notification; the download starts either way.
     val askNotifications = rememberNotificationPermissionRequest()
-    LazyColumn(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text(
                 "Free space: ${formatBytes(viewModel.freeBytes())}. Models download once and then work offline.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(bottom = 4.dp),
             )
         }
         items(items, key = { it.entry.id }) { item ->
@@ -74,12 +74,14 @@ fun ModelsScreen(viewModel: ModelsViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun ModelCard(item: ModelItem, onDownload: () -> Unit, onPause: () -> Unit, onDelete: () -> Unit, onActivate: () -> Unit) {
     val e = item.entry
-    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(e.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (item.recommended) Pill("Recommended for this phone")
-                if (item.active) Pill("Active")
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(e.displayName, style = MaterialTheme.typography.titleSmall)
+            if (item.recommended || item.active) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (item.active) Pill("Active")
+                    if (item.recommended) Pill("Recommended for this phone")
+                }
             }
             Text(e.description, style = MaterialTheme.typography.bodySmall)
             Text("${formatBytes(e.sizeBytes)} · ${e.quant} · Licence: ${e.licence}", style = MaterialTheme.typography.bodySmall,
@@ -123,13 +125,13 @@ fun FirstRunScreen(viewModel: ModelsViewModel, modifier: Modifier = Modifier) {
     val askNotifications = rememberNotificationPermissionRequest()
     Column(modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Spacer(Modifier.height(24.dp))
-        Text("PocketMind", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+        Text("PocketMind", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
         Text("Your private AI assistant: chat, summarise, rewrite, and ask about your own PDFs and notes.", style = MaterialTheme.typography.titleMedium)
         Text(
             "Everything stays on your phone. The only thing PocketMind downloads is the AI model.",
             style = MaterialTheme.typography.bodyLarge,
         )
-        Card(Modifier.fillMaxWidth()) {
+        AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Recommended for this phone", style = MaterialTheme.typography.labelLarge)
                 Text(entry.displayName, style = MaterialTheme.typography.titleMedium)

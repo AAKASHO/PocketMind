@@ -1,5 +1,6 @@
 package com.akash.pocketmind.coredesignsystem
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,6 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
@@ -38,14 +42,35 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier, actio
 fun Pill(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(50)
     if (onClick != null) {
-        Surface(onClick = onClick, shape = shape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = modifier) {
+        Surface(onClick = onClick, shape = shape, color = MaterialTheme.colorScheme.surfaceVariant, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = modifier) {
             Text(text, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
         }
     } else {
-        Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier) {
-            Text(text, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+        Surface(shape = shape, color = MaterialTheme.colorScheme.primaryContainer, modifier = modifier) {
+            Text(text, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
+}
+
+/** Standard content card: white surface, hairline border, 16dp corners, no shadow. */
+@Composable
+fun AppCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        content = content,
+    )
+}
+
+/** Rounded square tile holding an icon, used on cards and list rows. */
+@Composable
+fun IconTile(icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) { androidx.compose.material3.Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) }
 }
 
 /** Label + value row used on the Benchmark and Models screens. */
@@ -60,8 +85,8 @@ fun KeyValueRow(key: String, value: String, modifier: Modifier = Modifier) {
 /** Progress bar with an optional fraction (null = indeterminate). */
 @Composable
 fun ProgressLine(fraction: Float?, modifier: Modifier = Modifier) {
-    if (fraction == null) LinearProgressIndicator(modifier.fillMaxWidth())
-    else LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = modifier.fillMaxWidth())
+    if (fraction == null) LinearProgressIndicator(modifier.fillMaxWidth(), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+    else LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = modifier.fillMaxWidth(), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
 }
 
 /** Yes/no confirmation, e.g. before deleting a document or model. */

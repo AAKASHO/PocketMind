@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.style.TextOverflow
+import com.akash.pocketmind.coredesignsystem.AppCard
+import com.akash.pocketmind.coredesignsystem.IconTile
+import com.akash.pocketmind.coredesignsystem.PocketIcons
 import com.akash.pocketmind.coredesignsystem.ConfirmDialog
 import com.akash.pocketmind.coredesignsystem.EmptyState
 import com.akash.pocketmind.coredesignsystem.Pill
@@ -60,7 +66,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, modifier: Modifier = Modifier) {
     }
 
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = pick, modifier = Modifier.weight(1f)) { Text("Import PDF or text") }
             OutlinedButton(onClick = { editingNote = true }, modifier = Modifier.weight(1f)) { Text("New note") }
         }
@@ -70,7 +76,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, modifier: Modifier = Modifier) {
                 body = "Import a PDF or a text/Markdown file, or write a note. Files are copied into the app and never leave your phone.",
             )
         } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(rows, key = { it.document.id }) { row ->
                     DocumentCard(row, onDelete = { confirmDelete = row }, onRetry = { viewModel.retry(row.document.id) })
                 }
@@ -93,23 +99,25 @@ fun LibraryScreen(viewModel: LibraryViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun DocumentCard(row: DocumentRow, onDelete: () -> Unit, onRetry: () -> Unit) {
     val d = row.document
-    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill(when (d.kind) { DocumentKind.PDF -> "PDF"; DocumentKind.TEXT -> "Text"; DocumentKind.NOTE -> "Note" })
-                Spacer(Modifier.padding(4.dp))
-                Text(d.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 2)
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 14.dp, top = 14.dp, end = 6.dp, bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                IconTile(PocketIcons.File)
+                Spacer(Modifier.padding(5.dp))
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(d.title.replace('_', ' ').removeSuffix(".pdf"), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(2.dp))
+                    Text("${when (d.kind) { DocumentKind.PDF -> "PDF"; DocumentKind.TEXT -> "Text"; DocumentKind.NOTE -> "Note" }} · ${row.statusText} · ${formatBytes(d.sizeBytes)}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onDelete) { Icon(PocketIcons.Trash, "Delete", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            Spacer(Modifier.height(4.dp))
-            Text("${row.statusText} · ${formatBytes(d.sizeBytes)}", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (row.progress != null || d.status.name == "IMPORTING") {
                 Spacer(Modifier.height(6.dp))
                 ProgressLine(row.progress)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (row.canRetry) TextButton(onClick = onRetry) { Text("Retry") }
-                TextButton(onClick = onDelete) { Text("Delete") }
+            if (row.canRetry) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onRetry) { Text("Retry") }
             }
         }
     }
