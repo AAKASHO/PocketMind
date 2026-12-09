@@ -27,6 +27,7 @@ class IngestPipelineTest {
     private val chunkRepo = InMemoryChunkRepository()
     private val docs = InMemoryDocumentRepository(chunkRepo)
     private val scheduled = mutableListOf<Long>()
+    private var queueCleared = 0
     private var pdfPages = listOf(PageText(1, "Chapter one. " + "The router resets when you hold the pin. ".repeat(60)), PageText(2, "Warranty lasts two years. ".repeat(40)))
     private var onEmbed: suspend () -> Unit = {}
 
@@ -38,8 +39,8 @@ class IngestPipelineTest {
         override suspend fun embedder() = ReadyEmbedder(embedder, "emb")
         override suspend fun unloadChat() = Unit
     }
-    private val pipeline = IngestPipeline(
-        documents = docs,
+    private fun pipelineWith(documents: com.akash.pocketmind.coremodel.DocumentRepository) = IngestPipeline(
+        documents = documents,
         chunks = chunkRepo,
         extractor = object : TextExtractor { override suspend fun extractPdf(path: String) = ExtractedText(pdfPages, pdfPages.size) },
         importer = object : DocumentImporter {
@@ -49,12 +50,27 @@ class IngestPipelineTest {
                 return ImportedFile(path, "Manual", uri.length.toLong(), "sha-of-$uri", DocumentKind.PDF)
             }
         },
-        scheduler = object : IngestScheduler { override fun schedule(documentId: Long) { scheduled += documentId } },
+        scheduler = object : IngestScheduler {
+            override fun schedule(documentId: Long) { scheduled += documentId }
+            override fun clearQueue() { queueCleared++ }
+        },
         sessions = sessions,
         retriever = Retriever(chunkRepo, embedder),
         paths = object : AppPaths { override val filesDir = dir; override val databasePath = "$dir/db" },
         embedBatch = 4,
     )
+    private val pipeline = pipelineWith(docs)
+
+    @Test
+    fun chunksOf_returnsADocumentsChunksInOrder() = runTest {
+        val added = assertIs<ImportResult.Added>(pipeline.importFile("content://manual"))
+        pipeline.index(added.documentId)
+        val chunks = chunkRepo.chunksOf(added.documentId)
+        assertEquals(docs.get(added.documentId)!!.chunkCount, chunks.size)
+        assertEquals(chunks.indices.toList(), chunks.map { it.ordinal })
+        assertTrue(chunks.all { it.documentId == added.documentId })
+        assertEquals(emptyList(), chunkRepo.chunksOf(9999))
+    }
 
     @Test
     fun importThenIndex_marksReady_withVectorsForEveryChunk() = runTest {
@@ -77,6 +93,30 @@ class IngestPipelineTest {
         val second = pipeline.importFile("content://same")
         assertIs<ImportResult.Duplicate>(second)
         assertEquals(1, scheduled.size)
+    }
+
+    @Test
+    fun importRacingAnotherImportOfSameFile_isADuplicate_notACrash() = runTest {
+        pipeline.importFile("content://same")
+        var lookups = 0
+        val racing = object : com.akash.pocketmind.coremodel.DocumentRepository by docs {
+            // The first lookup misses (the other import has not committed yet); the insert then hits the unique index.
+            override suspend fun findBySha256(sha256: String) = if (lookups++ == 0) null else docs.findBySha256(sha256)
+            override suspend fun insert(document: com.akash.pocketmind.coremodel.Document): Long = throw IllegalStateException("UNIQUE constraint failed: documents.sha256")
+        }
+        val second = pipelineWith(racing).importFile("content://same")
+        assertIs<ImportResult.Duplicate>(second)
+    }
+
+    @Test
+    fun resumePending_reschedulesUnfinishedDocumentsOnly() = runTest {
+        val stuck = assertIs<ImportResult.Added>(pipeline.importFile("content://a")).documentId
+        val ready = assertIs<ImportResult.Added>(pipeline.importFile("content://b")).documentId
+        pipeline.index(ready)
+        scheduled.clear()
+        pipeline.resumePending()
+        assertEquals(listOf(stuck), scheduled)
+        assertEquals(1, queueCleared)
     }
 
     @Test

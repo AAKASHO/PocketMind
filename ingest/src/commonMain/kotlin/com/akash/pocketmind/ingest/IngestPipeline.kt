@@ -17,6 +17,9 @@ import com.akash.pocketmind.rag.Retriever
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class ExtractedText(val pages: List<PageText>, val pageCount: Int)
 
@@ -36,6 +39,8 @@ interface DocumentImporter {
 /** Runs indexing for a document in the background. Android: WorkManager; iOS: in-app + BGProcessingTask. */
 interface IngestScheduler {
     fun schedule(documentId: Long)
+    /** Drops queued indexing jobs (a dead job at the head of the queue can block every later one). */
+    fun clearQueue() {}
 }
 
 sealed interface ImportResult {
@@ -85,16 +90,32 @@ class IngestPipeline(
         return addDocument(ImportedFile(path, title.ifBlank { text.lineSequence().first().take(40) }, bytes.size.toLong(), sha, DocumentKind.NOTE))
     }
 
+    // One at a time: a picker result delivered twice must not race the duplicate check against the insert.
+    private val addLock = Mutex()
+
     private suspend fun addDocument(file: ImportedFile): ImportResult {
-        documents.findBySha256(file.sha256)?.let { existing ->
-            FileOps.delete(file.path)
-            return ImportResult.Duplicate(existing)
+        val id = addLock.withLock {
+            documents.findBySha256(file.sha256)?.let { existing ->
+                FileOps.delete(file.path)
+                return ImportResult.Duplicate(existing)
+            }
+            val now = clock.nowMillis()
+            try {
+                documents.insert(
+                    Document(0, file.displayName, file.kind, file.path, file.sha256, file.sizeBytes, 0,
+                        DocumentStatus.IMPORTING, null, null, 0, 0, now, now),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Another import of the same file won the race (unique SHA-256): treat as a duplicate, never crash.
+                val existing = documents.findBySha256(file.sha256)
+                FileOps.delete(file.path)
+                if (existing != null) return ImportResult.Duplicate(existing)
+                logger.error(TAG, "could not save the document", e)
+                return ImportResult.Failed("Could not save this file.")
+            }
         }
-        val now = clock.nowMillis()
-        val id = documents.insert(
-            Document(0, file.displayName, file.kind, file.path, file.sha256, file.sizeBytes, 0,
-                DocumentStatus.IMPORTING, null, null, 0, 0, now, now),
-        )
         scheduler.schedule(id)
         return ImportResult.Added(id)
     }
@@ -148,6 +169,20 @@ class IngestPipeline(
                 documents.updateStatus(documentId, DocumentStatus.FAILED, e.message ?: "Indexing failed")
             }
         }
+    }
+
+    /** Re-queues documents left in IMPORTING or INDEXING (app killed or crashed mid-import). Safe to repeat: indexing resumes. */
+    suspend fun resumePending() {
+        val pending = documents.observeAll().first()
+            .filter { it.status == DocumentStatus.IMPORTING || it.status == DocumentStatus.INDEXING }
+        if (pending.isEmpty()) return
+        scheduler.clearQueue()
+        pending.forEach { scheduler.schedule(it.id) }
+    }
+
+    /** Shows the document as failed (with Retry) instead of leaving it importing. */
+    suspend fun markFailed(documentId: Long, message: String) {
+        if (documents.get(documentId) != null) documents.updateStatus(documentId, DocumentStatus.FAILED, message)
     }
 
     suspend fun retry(documentId: Long) {

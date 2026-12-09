@@ -79,7 +79,17 @@ class IndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     override suspend fun doWork(): Result {
         val id = inputData.getLong(KEY_DOCUMENT_ID, -1)
         if (id < 0) return Result.failure()
-        pipeline.index(id)
+        android.util.Log.i("PocketMind", "IndexWorker start document=$id")
+        try {
+            pipeline.index(id)
+            android.util.Log.i("PocketMind", "IndexWorker done document=$id")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // OutOfMemoryError and other hard failures are not Exceptions: without this the document stays "Importing" forever.
+            pipeline.markFailed(id, e.message ?: e::class.simpleName ?: "Indexing failed")
+            return Result.failure()
+        }
         return Result.success()
     }
 
@@ -94,5 +104,9 @@ class WorkManagerIngestScheduler(private val context: Context) : IngestScheduler
             .build()
         // One indexing job at a time: embedding is CPU-heavy and shares the native runtime.
         WorkManager.getInstance(context).enqueueUniqueWork("index", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    }
+
+    override fun clearQueue() {
+        WorkManager.getInstance(context).cancelUniqueWork("index")
     }
 }

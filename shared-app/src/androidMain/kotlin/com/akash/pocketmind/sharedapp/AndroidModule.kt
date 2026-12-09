@@ -2,6 +2,9 @@ package com.akash.pocketmind.sharedapp
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.akash.pocketmind.corecommon.AppLogger
 import com.akash.pocketmind.coredatabase.PocketMindDatabase
 import com.akash.pocketmind.coredatabase.androidDatabase
@@ -73,5 +76,10 @@ fun startPocketMind(context: Context) {
     startKoin {
         androidContext(context.applicationContext)
         modules(androidModule(context), commonModule, downloaderModule)
+    }
+    // A crash or kill mid-import leaves documents in IMPORTING/INDEXING with no job left to finish them.
+    CoroutineScope(Dispatchers.Default).launch {
+        runCatching { org.koin.mp.KoinPlatform.getKoin().get<com.akash.pocketmind.ingest.IngestPipeline>().resumePending() }
+            .onFailure { Log.w("PocketMind", "could not resume pending imports", it) }
     }
 }
