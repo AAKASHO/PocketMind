@@ -240,3 +240,13 @@ Also removed the dead debug `SmokeTest.kt` / `ChatSmokeTest.kt` + the FAB (worka
 Observed but not a code bug: the 0.5B model sometimes returns an empty/degenerate answer for an odd instruction ("...Just acknowledge."), correctly caught by the existing degenerate-answer guard and replaced with a "couldn't put together a clear answer" message. Follow-up context *is* wired (a follow-up turn produced "I understand the question now…", showing the previous exchange reached the model); the model just isn't strong enough to always use it. These are model-capability limits, documented, not fixed in code.
 
 90/90 unit tests still green; verified live on device.
+
+## 2026-12-09 (later) — Three chat UX fixes found while using it on-device
+
+Driven live on the POCO M4 5G (owner-reported):
+
+1. **Long document name hid History/New.** When a document with a long file-name was picked as the chat scope, the "Search: <name>" pill grew to full width (wrapping to two lines) and pushed the History and New buttons off-screen. Fixed: the scope pill now lives in a `weight(1f)` box so History/New (measured at their intrinsic width first) always stay visible, the pill text is single-line + `TextOverflow.Ellipsis`, and the document name is shortened (`shortenSourceTitle`). Verified: "Search: Akash Kumar Android Deve…" with History/New both on screen.
+2. **Source chip had no real way to view the passage.** The old sheet showed one chunk's raw text with no structure. Rewrote `SourceSheet` into a proper passage viewer: "SOURCE" label, clean document title, "N passages this answer used", each passage in its own card with its page number, scrollable, with a Done button. The grouped chip now passes *all* of that document's used passages (not just the best one) via `SourcePassage(title, chunks)`.
+3. **Landscape looked broken.** In landscape the fixed chrome (app bar, toolbar, input, nav) left the message list squished to ~2 lines and wasted the width. Locked `MainActivity` to `android:screenOrientation="portrait"` -- standard for a phone-first chat app and eliminates the whole class of landscape layout bugs. Verified: forcing the system to landscape keeps the app in portrait.
+
+90/90 unit tests green; assembleDebug green; all three verified live.

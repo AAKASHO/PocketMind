@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -40,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akash.pocketmind.coredesignsystem.ConfirmDialog
@@ -51,25 +53,27 @@ import com.akash.pocketmind.inferenceapi.FinishReason
 import com.akash.pocketmind.inferenceapi.Role
 
 /** A passage to show in the source sheet. */
-data class SourcePassage(val title: String, val chunk: Chunk?)
+/** A tapped source: the document and every passage of it the answer used, shown in the sheet. */
+data class SourcePassage(val title: String, val chunks: List<Chunk>)
 
-/** One source chip: [label] is what the chip shows, [openLabel]/[chunk] what its passage sheet opens. */
-private data class SourceChip(val label: String, val openLabel: String, val chunk: Chunk?)
+/** One source chip: [label] shows on the chip; [title]/[chunks] open in the passage sheet. */
+private data class SourceChip(val label: String, val title: String, val chunks: List<Chunk>)
 
 /** Raw per-passage data before grouping. */
 private data class SourceChipData(val documentTitle: String?, val chunk: Chunk?, val openLabel: String)
 
 /**
- * Collapses several passages from the same document into one chip (keeping the best-ranked one),
- * so a four-chunk answer from a single file shows one "Resume" chip, not four look-alikes. Long
- * file-name titles are shortened for the chip.
+ * Collapses several passages from the same document into one chip, so a four-chunk answer from a
+ * single file shows one "Resume" chip, not four look-alikes. Tapping the chip opens all of that
+ * document's used passages in the sheet. Long file-name titles are shortened for the chip.
  */
 private fun sourceChips(sources: List<SourceChipData>): List<SourceChip> =
     sources.groupBy { it.documentTitle }.map { (title, group) ->
-        val best = group.first()
-        // One chip per source document, labelled with just the document name -- the passage count
-        // is noise to the reader; tapping opens the best-ranked passage.
-        SourceChip(label = shortenSourceTitle(title), openLabel = best.openLabel, chunk = best.chunk)
+        SourceChip(
+            label = shortenSourceTitle(title),
+            title = title ?: "Deleted document",
+            chunks = group.mapNotNull { it.chunk },
+        )
     }
 
 private fun shortenSourceTitle(title: String?, maxChars: Int = 22): String {
@@ -101,12 +105,16 @@ fun ChatScreen(
 
     Column(modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            ScopeSelector(
-                label = documents.firstOrNull { it.id == state.scopeDocumentId }?.title ?: "All documents",
-                options = listOf<Pair<Long?, String>>(null to "All documents") + documents.map { it.id to it.title },
-                onSelect = viewModel::setScope,
-            )
-            Spacer(Modifier.weight(1f))
+            // The scope pill lives in a weighted box so History/New (measured first at their
+            // intrinsic width) always stay on screen; a long document name ellipsizes instead of
+            // pushing those buttons off the edge.
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                ScopeSelector(
+                    label = documents.firstOrNull { it.id == state.scopeDocumentId }?.title ?: "All documents",
+                    options = listOf<Pair<Long?, String>>(null to "All documents") + documents.map { it.id to it.title },
+                    onSelect = viewModel::setScope,
+                )
+            }
             TextButton(onClick = { showHistory = true }) { Text("History") }
             TextButton(onClick = viewModel::newConversation, enabled = !state.isAnswering) { Text("New") }
         }
@@ -166,7 +174,7 @@ fun ChatScreen(
     }
 
     openSource?.let { source ->
-        ModalBottomSheet(onDismissRequest = { openSource = null }) { SourceSheet(source) }
+        ModalBottomSheet(onDismissRequest = { openSource = null }) { SourceSheet(source, onClose = { openSource = null }) }
     }
     if (showHistory) {
         ModalBottomSheet(onDismissRequest = { showHistory = false }) {
@@ -182,11 +190,29 @@ fun ChatScreen(
 @Composable
 private fun ScopeSelector(label: String, options: List<Pair<Long?, String>>, onSelect: (Long?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val display = if (label == "All documents") "All documents" else shortenSourceTitle(label, maxChars = 24)
     Box {
-        Pill("Search: $label", onClick = { expanded = true })
+        // Own pill (not the shared Pill) so the text can be single-line + ellipsized; it hugs its
+        // content but is bounded by the parent weighted box, so a long name truncates cleanly.
+        Surface(
+            onClick = { expanded = true },
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Text(
+                "Search: $display",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (id, title) ->
-                DropdownMenuItem(text = { Text(title) }, onClick = { onSelect(id); expanded = false })
+                DropdownMenuItem(
+                    text = { Text(if (title == "All documents") title else shortenSourceTitle(title, maxChars = 40), maxLines = 2) },
+                    onClick = { onSelect(id); expanded = false },
+                )
             }
         }
     }
@@ -219,7 +245,7 @@ private fun MessageBubble(message: Message, onSource: (SourcePassage) -> Unit, o
                 // file previously rendered as several near-identical chips ("the same attachment
                 // multiple times"). Tapping opens the best-ranked passage from that document.
                 sourceChips(message.sources.map { SourceChipData(it.documentTitle, it.chunk, it.label) }).forEach { chip ->
-                    Pill(chip.label, onClick = { onSource(SourcePassage(chip.openLabel, chip.chunk)) })
+                    Pill(chip.label, onClick = { onSource(SourcePassage(chip.title, chip.chunks)) })
                 }
                 Box {
                     Pill("⋯", onClick = { menu = true })
@@ -263,22 +289,50 @@ private fun LiveBubble(live: LiveAnswer, onSource: (SourcePassage) -> Unit) {
                     SourceChipData(hit.documentTitle, hit.chunk, openLabel)
                 },
             ).forEach { chip ->
-                Pill(chip.label, onClick = { onSource(SourcePassage(chip.openLabel, chip.chunk)) })
+                Pill(chip.label, onClick = { onSource(SourcePassage(chip.title, chip.chunks)) })
             }
         }
     }
 }
 
 @Composable
-fun SourceSheet(source: SourcePassage) {
-    Column(Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState())) {
-        Text(source.title, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.padding(4.dp))
+fun SourceSheet(source: SourcePassage, onClose: () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
+        Text("SOURCE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(2.dp))
+        Text(shortenSourceTitle(source.title, maxChars = 60), style = MaterialTheme.typography.titleMedium)
         Text(
-            source.chunk?.text ?: "This document was deleted after the answer was written.",
-            style = MaterialTheme.typography.bodyMedium,
+            if (source.chunks.size <= 1) "The passage this answer used" else "${source.chunks.size} passages this answer used",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.padding(16.dp))
+        Spacer(Modifier.height(12.dp))
+        if (source.chunks.isEmpty()) {
+            Text(
+                "This document was deleted after the answer was written, so its passage can no longer be shown.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else {
+            source.chunks.forEachIndexed { i, c ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        c.page?.let {
+                            Text("Page $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(4.dp))
+                        }
+                        Text(c.text.trim(), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                if (i < source.chunks.lastIndex) Spacer(Modifier.height(8.dp))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
