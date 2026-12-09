@@ -250,3 +250,9 @@ Driven live on the POCO M4 5G (owner-reported):
 3. **Landscape looked broken.** In landscape the fixed chrome (app bar, toolbar, input, nav) left the message list squished to ~2 lines and wasted the width. Locked `MainActivity` to `android:screenOrientation="portrait"` -- standard for a phone-first chat app and eliminates the whole class of landscape layout bugs. Verified: forcing the system to landscape keeps the app in portrait.
 
 90/90 unit tests green; assembleDebug green; all three verified live.
+
+## Design v2 (production redesign), phase 1
+- Figma: https://www.figma.com/design/GT0UI5JfzBshCmZaFwqCCC (variables: Primitives, Color Light, Color Dark, Spacing, Radius; 9 text styles; Chat screens light/empty/dark). Plan allows 1 mode per collection, so light/dark are two collections with identical token names.
+- Code: `Theme.kt` rewritten (warm neutrals + deep teal, type scale, shapes), new `Icons.kt` (Feather-style outline icons, MIT, (c) Cole Bemis; add to licences screen), `App.kt` icon nav bar, `ChatScreen.kt` redesigned (app bar with offline status, suggestion empty state, teal user bubble, flat assistant text with avatar, source cards, pill input with circular send/stop).
+- Not yet done: Library/Models/Settings/Benchmark/First-run screens restyle; on-device verification (phone was not connected to adb); Figma frames for those screens.
+- Chat app bar status reads "On-device · Offline" (no model name shown yet).

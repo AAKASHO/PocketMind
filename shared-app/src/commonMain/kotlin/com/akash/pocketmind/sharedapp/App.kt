@@ -10,7 +10,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -19,6 +18,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import com.akash.pocketmind.coredesignsystem.PocketIcons
 import com.akash.pocketmind.coredesignsystem.PocketMindTheme
 import com.akash.pocketmind.coremodel.AppSettings
 import com.akash.pocketmind.coremodel.ModelSessions
@@ -34,8 +40,9 @@ import com.akash.pocketmind.platform.ReportSender
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
-enum class Tab(val label: String, val glyph: String) {
-    Chat("Ask", "?"), Library("Library", "≡"), Models("Models", "↓"), Benchmark("Benchmark", "⏱"), Settings("Settings", "⚙")
+enum class Tab(val label: String, val icon: ImageVector) {
+    Chat("Ask", PocketIcons.Chat), Library("Library", PocketIcons.Folder), Models("Models", PocketIcons.Cpu),
+    Benchmark("Benchmark", PocketIcons.Clock), Settings("Settings", PocketIcons.Sliders)
 }
 
 /** Root of the shared UI, used by MainActivity (Android) and MainViewController (iOS). */
@@ -60,15 +67,31 @@ fun App() {
         var tab by rememberSaveable { mutableStateOf(Tab.Chat) }
         val reporter = koinInject<ReportSender>()
         Scaffold(
-            topBar = { TopAppBar(title = { Text(if (tab == Tab.Chat) "PocketMind" else tab.label) }) },
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                if (tab != Tab.Chat) {
+                    Text(
+                        tab.label,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.statusBarsPadding().padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
+                    )
+                }
+            },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, tonalElevation = 0.dp) {
                     Tab.entries.forEach { t ->
                         NavigationBarItem(
                             selected = t == tab,
                             onClick = { tab = t },
-                            icon = { Text(t.glyph, style = MaterialTheme.typography.titleMedium) },
-                            label = { Text(t.label) },
+                            icon = { Icon(t.icon, contentDescription = null, modifier = Modifier.size(22.dp)) },
+                            label = { Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                            colors = NavigationBarItemDefaults.colors(
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
                         )
                     }
                 }
