@@ -58,7 +58,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akash.pocketmind.coredesignsystem.ConfirmDialog
-import com.akash.pocketmind.coredesignsystem.PocketColors
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.unit.sp
+import com.akash.pocketmind.coredesignsystem.AppCard
+import com.akash.pocketmind.coredesignsystem.Hairline
+import com.akash.pocketmind.coredesignsystem.MetricTextStyle
+import com.akash.pocketmind.coredesignsystem.PocketMindPalette
+import com.akash.pocketmind.coredesignsystem.PocketShapes
+import com.akash.pocketmind.coredesignsystem.QuietButton
 import com.akash.pocketmind.coredesignsystem.PocketIcons
 import com.akash.pocketmind.coremodel.Chunk
 import com.akash.pocketmind.coremodel.Message
@@ -116,8 +125,13 @@ fun ChatScreen(
         if (count > 0) listState.scrollToItem(count - 1, Int.MAX_VALUE)
     }
 
-    Column(modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+    Column(modifier.fillMaxSize().statusBarsPadding().imePadding().background(MaterialTheme.colorScheme.background)) {
+        val scopeLabel = documents.firstOrNull { it.id == state.scopeDocumentId }?.title
         ChatAppBar(
+            title = conversations.firstOrNull { it.id == state.conversationId }?.title ?: "New offline chat",
+            scopeLabel = scopeLabel ?: "All library (${documents.size})",
+            scopeOptions = listOf<Pair<Long?, String>>(null to "All library (${documents.size})") + documents.map { it.id to it.title },
+            onScope = viewModel::setScope,
             onHistory = { showHistory = true },
             onNew = viewModel::newConversation,
             newEnabled = !state.isAnswering,
@@ -151,38 +165,51 @@ fun ChatScreen(
         state.error?.let { error ->
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
-                shape = RoundedCornerShape(16.dp),
+                shape = PocketShapes.Card,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
                 Row(Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(error, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
-                    if (state.needsModel) TextButton(onClick = { viewModel.dismissError(); onOpenModels() }) { Text("Models") }
-                    TextButton(onClick = viewModel::dismissError) { Text("OK") }
+                    if (state.needsModel) QuietButton("Models", onClick = { viewModel.dismissError(); onOpenModels() })
+                    QuietButton("OK", onClick = viewModel::dismissError)
                 }
             }
         }
 
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) {
-            ScopeSelector(
-                label = documents.firstOrNull { it.id == state.scopeDocumentId }?.title ?: "All documents",
-                options = listOf<Pair<Long?, String>>(null to "All documents") + documents.map { it.id to it.title },
-                onSelect = viewModel::setScope,
-            )
+        Hairline()
+        Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ChatMode.entries.forEach { m ->
+                val on = m == state.mode
+                Box(
+                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (on) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable { viewModel.setMode(m) }.padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(m.label, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                        color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
-        InputBar(
+        Box(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest)) { InputBar(
             value = state.input,
+            placeholder = state.mode.placeholder,
             onValueChange = viewModel::onInputChange,
             isAnswering = state.isAnswering,
             onSend = viewModel::send,
             onStop = viewModel::stop,
-        )
+        ) }
     }
 
     openSource?.let { source ->
-        ModalBottomSheet(onDismissRequest = { openSource = null }) { SourceSheet(source, onClose = { openSource = null }) }
+        ModalBottomSheet(onDismissRequest = { openSource = null }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, shape = PocketShapes.SheetTop) { SourceSheet(source, onClose = { openSource = null }) }
     }
     if (showHistory) {
-        ModalBottomSheet(onDismissRequest = { showHistory = false }) {
+        ModalBottomSheet(onDismissRequest = { showHistory = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, shape = PocketShapes.SheetTop) {
             ConversationList(
                 conversations = conversations,
                 onOpen = { viewModel.openConversation(it); showHistory = false },
@@ -203,25 +230,24 @@ private fun BrandMark(size: Dp, iconSize: Dp, corner: Dp) {
 }
 
 @Composable
-private fun ChatAppBar(onHistory: () -> Unit, onNew: () -> Unit, newEnabled: Boolean) {
-    Row(
-        Modifier.fillMaxWidth().height(60.dp).padding(start = 16.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BrandMark(36.dp, 20.dp, 12.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text("PocketMind", style = MaterialTheme.typography.titleMedium)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary))
-                Spacer(Modifier.width(6.dp))
-                Text("On-device · Offline", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ChatAppBar(title: String, scopeLabel: String, scopeOptions: List<Pair<Long?, String>>, onScope: (Long?) -> Unit, onHistory: () -> Unit, onNew: () -> Unit, newEnabled: Boolean) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        Row(
+            Modifier.fillMaxWidth().height(64.dp).padding(start = 4.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onHistory, modifier = Modifier.size(44.dp)) { Icon(PocketIcons.Clock, "History", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("On-device · Offline", style = MetricTextStyle.copy(fontSize = 11.sp), color = PocketMindPalette.InkMuted, maxLines = 1)
             }
+            ScopeSelector(scopeLabel, scopeOptions, onScope)
+            Spacer(Modifier.width(8.dp))
+            IconButton(
+                onClick = onNew, enabled = newEnabled, modifier = Modifier.size(44.dp),
+            ) { Icon(PocketIcons.Plus, "New chat", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        IconButton(onClick = onHistory) { Icon(PocketIcons.Clock, "History", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        IconButton(onClick = onNew, enabled = newEnabled) {
-            Icon(PocketIcons.Plus, "New chat", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Hairline()
     }
 }
 
@@ -251,18 +277,18 @@ private fun ChatEmptyState(onSuggestion: (String) -> Unit) {
         ).forEach { (icon, label, prompt) ->
             Surface(
                 onClick = { onSuggestion(prompt) },
-                shape = RoundedCornerShape(16.dp),
+                shape = PocketShapes.Card,
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             ) {
                 Row(Modifier.padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                        Modifier.size(36.dp).clip(PocketShapes.Control).background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) { Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) }
                     Spacer(Modifier.width(12.dp))
-                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     Icon(PocketIcons.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
                 }
             }
@@ -271,33 +297,33 @@ private fun ChatEmptyState(onSuggestion: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(PocketIcons.Lock, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(6.dp))
-            Text("Nothing leaves this device", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Nothing leaves this device", style = MaterialTheme.typography.labelMedium, color = PocketMindPalette.InkMuted)
         }
         Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun InputBar(value: String, onValueChange: (String) -> Unit, isAnswering: Boolean, onSend: () -> Unit, onStop: () -> Unit) {
+private fun InputBar(value: String, placeholder: String, onValueChange: (String) -> Unit, isAnswering: Boolean, onSend: () -> Unit, onStop: () -> Unit) {
     val canSend = value.isNotBlank()
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(28.dp))
-            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 12.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.background)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+            .padding(start = 14.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             maxLines = 5,
             decorationBox = { inner ->
                 Box {
-                    if (value.isEmpty()) Text("Ask anything…", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = PocketMindPalette.InkMuted)
                     inner()
                 }
             },
@@ -306,12 +332,13 @@ private fun InputBar(value: String, onValueChange: (String) -> Unit, isAnswering
         FilledIconButton(
             onClick = if (isAnswering) onStop else onSend,
             enabled = isAnswering || canSend,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(44.dp),
+            shape = PocketShapes.Control,
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                disabledContentColor = MaterialTheme.colorScheme.outline,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                disabledContentColor = PocketMindPalette.InkMuted,
             ),
         ) {
             Icon(if (isAnswering) PocketIcons.Stop else PocketIcons.ArrowUp, if (isAnswering) "Stop" else "Send", Modifier.size(20.dp))
@@ -322,29 +349,28 @@ private fun InputBar(value: String, onValueChange: (String) -> Unit, isAnswering
 @Composable
 private fun ScopeSelector(label: String, options: List<Pair<Long?, String>>, onSelect: (Long?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    val display = if (label == "All documents") "All documents" else shortenSourceTitle(label, maxChars = 24)
+    val display = if (label.startsWith("All library")) label else shortenSourceTitle(label, maxChars = 16)
     Box {
         Surface(
             onClick = { expanded = true },
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = PocketShapes.Control,
+            color = if (label.startsWith("All library")) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, if (label.startsWith("All library")) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.primary),
+            modifier = Modifier.heightIn(min = 44.dp),
         ) {
-            Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(PocketIcons.Search, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(PocketIcons.Folder, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    display, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp),
+                    display, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.widthIn(max = 110.dp),
                 )
-                Spacer(Modifier.width(4.dp))
-                Icon(PocketIcons.ChevronDown, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (id, title) ->
                 DropdownMenuItem(
-                    text = { Text(if (title == "All documents") title else shortenSourceTitle(title, maxChars = 40), maxLines = 2) },
+                    text = { Text(if (title.startsWith("All library")) title else shortenSourceTitle(title, maxChars = 40), maxLines = 2) },
                     onClick = { onSelect(id); expanded = false },
                 )
             }
@@ -353,27 +379,28 @@ private fun ScopeSelector(label: String, options: List<Pair<Long?, String>>, onS
 }
 
 @Composable
-private fun SourceChipView(chip: SourceChip, onClick: () -> Unit) {
+private fun SourceChipView(chip: SourceChip, number: Int, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.background,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
     ) {
-        Row(Modifier.padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(PocketIcons.File, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(6.dp))
-            Text(chip.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(22.dp).clip(PocketShapes.CitationChip).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                Text("$number", style = MetricTextStyle.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(chip.label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
 private fun AssistantRow(content: @Composable ColumnScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth()) {
-        Box(Modifier.padding(top = 2.dp)) { BrandMark(28.dp, 16.dp, 14.dp) }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f), content = content)
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), content = content)
     }
 }
 
@@ -387,10 +414,10 @@ private fun MessageBubble(message: Message, onSource: (SourcePassage) -> Unit, o
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Box(
                 Modifier.widthIn(max = 300.dp)
-                    .background(PocketColors.userBubble(), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant, PocketShapes.Card)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                Text(message.text, style = MaterialTheme.typography.bodyLarge, color = PocketColors.onUserBubble())
+                Text(message.text, style = MaterialTheme.typography.bodyLarge)
             }
         }
     } else {
@@ -402,25 +429,34 @@ private fun MessageBubble(message: Message, onSource: (SourcePassage) -> Unit, o
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
                 )
             }
+            val tokPerSec = if (message.generatedTokens != null && (message.decodeMs ?: 0L) > 0L)
+                (message.generatedTokens!! * 10_000L / message.decodeMs!!) / 10.0 else null
+            if (tokPerSec != null || message.ttftMs != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    listOfNotNull(
+                        tokPerSec?.let { "$it tok/s" }, message.ttftMs?.let { "TTFT $it ms" }, message.generatedTokens?.let { "$it tokens" },
+                    ).joinToString(" · "),
+                    style = MetricTextStyle.copy(fontSize = 11.sp), color = PocketMindPalette.InkMuted,
+                )
+            }
             val chips = sourceChips(message.sources.map { SourceChipData(it.documentTitle, it.chunk, it.label) })
             if (chips.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Text("SOURCES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(14.dp))
+                Hairline()
+                Spacer(Modifier.height(10.dp))
+                Text("Sources cited (${chips.size})", style = MaterialTheme.typography.labelMedium, color = PocketMindPalette.InkMuted)
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    chips.forEachIndexed { i, chip -> SourceChipView(chip, i + 1) { onSource(SourcePassage(chip.title, chip.chunks)) } }
+                }
             }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                chips.forEach { chip -> SourceChipView(chip) { onSource(SourcePassage(chip.title, chip.chunks)) } }
-                Box {
-                    IconButton(onClick = { menu = true }, modifier = Modifier.size(32.dp)) {
-                        Text("⋯", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.outline)
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Report this answer") }, onClick = { menu = false; confirmReport = true })
-                    }
+            Box {
+                IconButton(onClick = { menu = true }, modifier = Modifier.size(44.dp)) {
+                    Text("⋯", style = MaterialTheme.typography.titleMedium, color = PocketMindPalette.InkMuted)
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Report this answer") }, onClick = { menu = false; confirmReport = true })
                 }
             }
         }
@@ -444,15 +480,9 @@ private fun LiveBubble(live: LiveAnswer, onSource: (SourcePassage) -> Unit) {
     // every just-sent message appear twice).
     AssistantRow {
         if (live.text.isEmpty()) {
-            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                    Spacer(Modifier.width(8.dp))
-                    Text(live.status ?: "Thinking…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            Text(live.status ?: "Thinking…", style = MaterialTheme.typography.labelMedium, color = PocketMindPalette.InkMuted)
         } else {
-            live.status?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+            live.status?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer) }
             Text(live.text + "▍", style = MaterialTheme.typography.bodyLarge)
         }
         val chips = sourceChips(
@@ -462,9 +492,13 @@ private fun LiveBubble(live: LiveAnswer, onSource: (SourcePassage) -> Unit) {
             },
         )
         if (chips.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Hairline()
             Spacer(Modifier.height(10.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                chips.forEach { chip -> SourceChipView(chip) { onSource(SourcePassage(chip.title, chip.chunks)) } }
+            Text("Sources cited (${chips.size})", style = MaterialTheme.typography.labelMedium, color = PocketMindPalette.InkMuted)
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                chips.forEachIndexed { i, chip -> SourceChipView(chip, i + 1) { onSource(SourcePassage(chip.title, chip.chunks)) } }
             }
         }
     }
@@ -473,7 +507,7 @@ private fun LiveBubble(live: LiveAnswer, onSource: (SourcePassage) -> Unit) {
 @Composable
 fun SourceSheet(source: SourcePassage, onClose: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
-        Text("SOURCE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text("Source", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
         Spacer(Modifier.height(2.dp))
         Text(shortenSourceTitle(source.title, maxChars = 60), style = MaterialTheme.typography.titleMedium)
         Text(
@@ -496,7 +530,7 @@ fun SourceSheet(source: SourcePassage, onClose: () -> Unit = {}) {
                 ) {
                     Column(Modifier.padding(12.dp)) {
                         c.page?.let {
-                            Text("Page $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text("Page $it", style = MetricTextStyle, color = PocketMindPalette.InkMuted)
                             Spacer(Modifier.height(4.dp))
                         }
                         Text(c.text.trim(), style = MaterialTheme.typography.bodyMedium)
@@ -506,7 +540,7 @@ fun SourceSheet(source: SourcePassage, onClose: () -> Unit = {}) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+        QuietButton("Done", onClick = onClose, modifier = Modifier.align(Alignment.End))
         Spacer(Modifier.height(16.dp))
     }
 }

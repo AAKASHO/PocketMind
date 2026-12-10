@@ -23,6 +23,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akash.pocketmind.coredesignsystem.AppCard
+import com.akash.pocketmind.coredesignsystem.MetaText
+import com.akash.pocketmind.coredesignsystem.MetricText
+import com.akash.pocketmind.coredesignsystem.PocketMindPalette
+import com.akash.pocketmind.coredesignsystem.PocketShapes
+import com.akash.pocketmind.coredesignsystem.PrimaryButton
+import com.akash.pocketmind.coredesignsystem.QuietButton
+import com.akash.pocketmind.coredesignsystem.SecondaryButton
+import androidx.compose.material3.FilterChipDefaults
 import com.akash.pocketmind.coredesignsystem.KeyValueRow
 import com.akash.pocketmind.coredesignsystem.ProgressLine
 import com.akash.pocketmind.coremodel.BenchmarkRun
@@ -38,8 +46,8 @@ fun BenchmarkScreen(viewModel: BenchmarkViewModel, modifier: Modifier = Modifier
     val state by viewModel.state.collectAsStateWithLifecycle()
     val runs by viewModel.runs.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
-    LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text(METHOD_TEXT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text(METHOD_TEXT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp), color = PocketMindPalette.InkMuted) }
         item {
             if (models.isEmpty()) {
                 Text("Download a chat model on the Models screen to run the benchmark.")
@@ -47,7 +55,11 @@ fun BenchmarkScreen(viewModel: BenchmarkViewModel, modifier: Modifier = Modifier
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val selected = state.selectedModelId ?: models.first().id
                     models.forEach { m ->
-                        FilterChip(selected = m.id == selected, onClick = { viewModel.select(m.id) }, label = { Text(m.name) })
+                        FilterChip(
+                            selected = m.id == selected, onClick = { viewModel.select(m.id) }, label = { Text(m.name) },
+                            shape = PocketShapes.Control,
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                        )
                     }
                 }
             }
@@ -66,22 +78,20 @@ fun BenchmarkScreen(viewModel: BenchmarkViewModel, modifier: Modifier = Modifier
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.running) {
-                    OutlinedButton(onClick = viewModel::cancel) { Text("Cancel") }
+                    SecondaryButton("Cancel", onClick = viewModel::cancel)
                 } else {
-                    Button(onClick = viewModel::run, enabled = models.isNotEmpty()) { Text("Run") }
-                    OutlinedButton(onClick = viewModel::sweep, enabled = models.isNotEmpty()) {
-                        Text(if (viewModel.platform == Platform.ANDROID) "Thread sweep" else "GPU on/off")
-                    }
+                    PrimaryButton("Run", onClick = viewModel::run, enabled = models.isNotEmpty())
+                    SecondaryButton(if (viewModel.platform == Platform.ANDROID) "Thread sweep" else "GPU on/off", onClick = viewModel::sweep, enabled = models.isNotEmpty())
                 }
             }
-            state.progress?.let { Text(it, style = MaterialTheme.typography.labelMedium); ProgressLine(null) }
+            state.progress?.let { MetricText(it); ProgressLine(null) }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Saved runs (${runs.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = viewModel::share, enabled = runs.isNotEmpty()) { Text("Export CSV") }
-                TextButton(onClick = viewModel::clearHistory, enabled = runs.isNotEmpty() && !state.running) { Text("Clear") }
+                QuietButton("Export CSV", onClick = viewModel::share, enabled = runs.isNotEmpty())
+                QuietButton("Clear", onClick = viewModel::clearHistory, enabled = runs.isNotEmpty() && !state.running)
             }
         }
         items(runs, key = { it.id }) { RunCard(it) }
@@ -91,9 +101,9 @@ fun BenchmarkScreen(viewModel: BenchmarkViewModel, modifier: Modifier = Modifier
 @Composable
 private fun RunCard(r: BenchmarkRun) {
     AppCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text("${r.modelId} · ${r.quant}", style = MaterialTheme.typography.titleSmall)
-            Text("${r.deviceModel} · ${r.chip} · ${r.osVersion}", style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(18.dp)) {
+            Text("${r.modelId} · ${r.quant}", style = MaterialTheme.typography.titleMedium)
+            MetaText("${r.deviceModel}", r.chip, r.osVersion)
             KeyValueRow("Threads / GPU layers", "${r.threads} / ${r.gpuLayers}")
             KeyValueRow("Load time", "${r.loadMs} ms")
             KeyValueRow("Time to first token", "${r.ttftMs} ms (${r.promptTokens} prompt tokens)")
@@ -101,8 +111,9 @@ private fun RunCard(r: BenchmarkRun) {
             KeyValueRow("Generation", "${r.genTokPerSec.oneDecimal()} tok/s")
             KeyValueRow(r.memoryMetric.replaceFirstChar { it.uppercase() }, "${r.peakMemoryMb} MB")
             r.retrievalMs?.let { KeyValueRow("Retrieval (median of 20)", "${it.oneDecimal()} ms over ${r.chunkCount} chunks") }
-            Text("${r.thermalNote} · llama.cpp ${r.llamaCppCommit} · app ${r.appVersion}", style = MaterialTheme.typography.labelSmall)
-            Text(r.notes, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 6.dp))
+            MetricText("${r.thermalNote} · llama.cpp ${r.llamaCppCommit} · app ${r.appVersion}")
+            MetaText(r.notes)
         }
     }
 }

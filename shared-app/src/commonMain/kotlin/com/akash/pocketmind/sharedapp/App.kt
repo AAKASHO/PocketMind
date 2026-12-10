@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,6 +25,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.akash.pocketmind.coredesignsystem.Hairline
+import com.akash.pocketmind.coredesignsystem.PocketMindPalette
+import com.akash.pocketmind.coredesignsystem.ScreenHeader
 import com.akash.pocketmind.coredesignsystem.PocketIcons
 import com.akash.pocketmind.coredesignsystem.PocketMindTheme
 import com.akash.pocketmind.coremodel.AppSettings
@@ -42,7 +55,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Chat("Ask", PocketIcons.Chat), Library("Library", PocketIcons.Folder), Models("Models", PocketIcons.Cpu),
-    Benchmark("Benchmark", PocketIcons.Clock), Settings("Settings", PocketIcons.Sliders)
+    Benchmark("Bench", PocketIcons.Clock), Settings("Settings", PocketIcons.Sliders)
 }
 
 /** Root of the shared UI, used by MainActivity (Android) and MainViewController (iOS). */
@@ -65,36 +78,14 @@ fun App() {
         }
 
         var tab by rememberSaveable { mutableStateOf(Tab.Chat) }
+        // The note editor is full screen: the design hides the bottom bar there.
+        var fullScreen by remember { mutableStateOf(false) }
         val reporter = koinInject<ReportSender>()
+        val chatViewModel: com.akash.pocketmind.featurechat.ChatViewModel = koinViewModel()
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                if (tab != Tab.Chat) {
-                    Text(
-                        tab.label,
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.statusBarsPadding().padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
-                    )
-                }
-            },
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, tonalElevation = 0.dp) {
-                    Tab.entries.forEach { t ->
-                        NavigationBarItem(
-                            selected = t == tab,
-                            onClick = { tab = t },
-                            icon = { Icon(t.icon, contentDescription = null, modifier = Modifier.size(22.dp)) },
-                            label = { Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                            colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        )
-                    }
-                }
+                if (!fullScreen) PocketBottomBar(tab, onSelect = { tab = it })
             },
         ) { padding ->
             // consumeWindowInsets tells children the nav bar area is already handled by this
@@ -104,7 +95,7 @@ fun App() {
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 when (tab) {
                     Tab.Chat -> ChatScreen(
-                        viewModel = koinViewModel(),
+                        viewModel = chatViewModel,
                         onOpenModels = { tab = Tab.Models },
                         onReportAnswer = { q, a ->
                             reporter.draftEmail(
@@ -114,10 +105,62 @@ fun App() {
                             )
                         },
                     )
-                    Tab.Library -> LibraryScreen(koinViewModel())
-                    Tab.Models -> ModelsScreen(koinViewModel())
-                    Tab.Benchmark -> BenchmarkScreen(koinViewModel())
-                    Tab.Settings -> SettingsScreen(koinViewModel())
+                    Tab.Library -> LibraryScreen(
+                        koinViewModel(),
+                        onFullScreenChange = { fullScreen = it },
+                        onAsk = { id, prompt ->
+                            chatViewModel.setScope(id)
+                            tab = Tab.Chat
+                            if (prompt != null) {
+                                chatViewModel.setMode(com.akash.pocketmind.featurechat.ChatMode.Ask)
+                                chatViewModel.onInputChange(prompt)
+                                chatViewModel.send()
+                            }
+                        },
+                    )
+                    Tab.Models -> { ScreenColumn("Models") { ModelsScreen(koinViewModel()) } }
+                    Tab.Benchmark -> { ScreenColumn("Benchmark") { BenchmarkScreen(koinViewModel()) } }
+                    Tab.Settings -> { ScreenColumn("Settings") { SettingsScreen(koinViewModel()) } }
+                }
+            }
+        }
+    }
+}
+
+/** Serif screen title + hairline above the screen body (Models, Benchmark, Settings). */
+@Composable
+private fun ScreenColumn(title: String, content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+        ScreenHeader(title)
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f).padding(top = 12.dp)) { content() }
+    }
+}
+
+/** 64dp white bar, hairline on top; active tab sits on AccentSoft with AccentText (design tokens). */
+@Composable
+private fun PocketBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    androidx.compose.foundation.layout.Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).navigationBarsPadding(),
+    ) {
+        Hairline()
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp)) {
+            Tab.entries.forEach { t ->
+                val active = t == selected
+                val tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else PocketMindPalette.InkMuted
+                androidx.compose.foundation.layout.Column(
+                    Modifier.weight(1f).fillMaxHeight().clickable(onClick = { onSelect(t) }),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.height(28.dp).width(52.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (active) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) { Icon(t.icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint) }
+                    Text(
+                        t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, color = tint,
+                        fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                    )
                 }
             }
         }

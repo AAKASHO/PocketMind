@@ -40,10 +40,13 @@ class ModelsViewModel(
     fun delete(id: String) = viewModelScope.launch { manager.delete(id) }
     fun setActive(id: String) = viewModelScope.launch { manager.setActive(id) }
 
-    fun finishFirstRun(downloadRecommended: Boolean) = viewModelScope.launch {
-        if (downloadRecommended) {
-            manager.download(recommended.id)
-            manager.setActive(recommended.id)
+    fun finishFirstRun(downloadRecommended: Boolean) = finishFirstRun(if (downloadRecommended) recommended.id else null)
+
+    /** Finishes setup; [modelId] (a chat model chosen in first run) is downloaded and made active, or null to skip. */
+    fun finishFirstRun(modelId: String?) = viewModelScope.launch {
+        if (modelId != null) {
+            manager.download(modelId)
+            manager.setActive(modelId)
         }
         settings.update { it.copy(firstRunDone = true) }
     }

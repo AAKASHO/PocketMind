@@ -67,7 +67,7 @@ val commonModule: Module = module {
     single { BenchmarkRunner({ LlamaInferenceEngine(get<LlamaBackend>()) }, get(), get(), get(), get()) }
 
     viewModel { ChatViewModel(get(), get(), get(), get(), get(), get()) }
-    viewModel { LibraryViewModel(get(), get()) }
+    viewModel { LibraryViewModel(get(), get(), get(), get()) }
     viewModel { ModelsViewModel(get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get()) }
     viewModel { BenchmarkViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }

@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
 /**
- * Outline icon set (24x24, 2px round stroke). Paths follow the Feather icon set (MIT licence,
+ * Outline icon set (24x24, 1.75 round stroke, per design tokens). Paths follow the Feather icon set (MIT licence,
  * (c) Cole Bemis) and are the same shapes used in the Figma file.
  */
 object PocketIcons {
@@ -19,7 +19,7 @@ object PocketIcons {
                 addPath(
                     pathData = addPathNodes(it),
                     stroke = SolidColor(Color.Black),
-                    strokeLineWidth = 2f,
+                    strokeLineWidth = 1.75f,
                     strokeLineCap = StrokeCap.Round,
                     strokeLineJoin = StrokeJoin.Round,
                 )
@@ -56,6 +56,14 @@ object PocketIcons {
     val Close by lazy { stroke("close", "M18 6L6 18M6 6l12 12") }
     val Download by lazy { stroke("download", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M7 10l5 5 5-5", "M12 15V3") }
     val Trash by lazy { stroke("trash", "M3 6h18", "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2") }
+    val Pin by lazy { stroke("pin", "M12 17v5", "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z") }
+    val ArrowLeft by lazy { stroke("arrowLeft", "M19 12H5M12 19l-7-7 7-7") }
+    val Bold by lazy { stroke("bold", "M6 4h8a4 4 0 0 1 0 8H6z", "M6 12h9a4 4 0 0 1 0 8H6z") }
+    val List by lazy { stroke("list", "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01") }
+    val CheckSquare by lazy { stroke("checkSquare", "M9 11l3 3L22 4", "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11") }
+    val Quote by lazy { stroke("quote", "M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z", "M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z") }
+    val Code by lazy { stroke("code", "M16 18l6-6-6-6M8 6l-6 6 6 6") }
+    val Check by lazy { stroke("check", "M20 6L9 17l-5-5") }
     val Stop by lazy { fill("stop", "M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z") }
     val Sparkle by lazy { fill("sparkle", "M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z") }
 }

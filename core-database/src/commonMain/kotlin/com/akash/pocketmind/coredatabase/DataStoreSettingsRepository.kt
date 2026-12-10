@@ -31,6 +31,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         val chatModel = stringPreferencesKey("active_chat_model")
         val embeddingModel = stringPreferencesKey("active_embedding_model")
         val firstRunDone = booleanPreferencesKey("first_run_done")
+        val pinned = stringPreferencesKey("pinned_document_ids")
     }
 
     override val settings: Flow<AppSettings> = store.data.map { it.toSettings() }
@@ -47,6 +48,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             s.activeChatModelId?.let { prefs[Keys.chatModel] = it } ?: prefs.remove(Keys.chatModel)
             s.activeEmbeddingModelId?.let { prefs[Keys.embeddingModel] = it } ?: prefs.remove(Keys.embeddingModel)
             prefs[Keys.firstRunDone] = s.firstRunDone
+            prefs[Keys.pinned] = s.pinnedDocumentIds.joinToString(",")
         }
     }
 
@@ -64,6 +66,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             activeChatModelId = this[Keys.chatModel],
             activeEmbeddingModelId = this[Keys.embeddingModel],
             firstRunDone = this[Keys.firstRunDone] ?: d.firstRunDone,
+            pinnedDocumentIds = this[Keys.pinned]?.split(",")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: d.pinnedDocumentIds,
         )
     }
 }

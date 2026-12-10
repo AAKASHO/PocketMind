@@ -12,6 +12,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -37,18 +46,80 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier, actio
     }
 }
 
-/** Small rounded label, e.g. a source chip "Manual.pdf, p. 12" or a status tag. */
+/** Unboxed accent label (design rule "zero-pill metadata": no chip around status words). */
 @Composable
 fun Pill(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    val shape = RoundedCornerShape(50)
-    if (onClick != null) {
-        Surface(onClick = onClick, shape = shape, color = MaterialTheme.colorScheme.surfaceVariant, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = modifier) {
-            Text(text, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+    Text(
+        text, modifier = modifier, style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold,
+    )
+}
+
+/** Metadata line: parts joined by middots, plain text, never boxed. */
+@Composable
+fun MetaText(vararg parts: String?, modifier: Modifier = Modifier, color: Color = PocketMindPalette.InkMuted) {
+    Text(parts.filterNotNull().filter { it.isNotBlank() }.joinToString(" · "), modifier, style = MaterialTheme.typography.bodySmall, color = color)
+}
+
+/** Tabular mono text for numbers (tok/s, TTFT, RAM, ctx, scores). */
+@Composable
+fun MetricText(text: String, modifier: Modifier = Modifier, color: Color = PocketMindPalette.InkMuted) {
+    Text(text, modifier, style = MetricTextStyle, color = color)
+}
+
+/** 1dp hairline divider. */
+@Composable
+fun Hairline(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+}
+
+/** Primary CTA: 48dp, 10dp radius, accent fill. */
+@Composable
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(
+        onClick = onClick, enabled = enabled, shape = PocketShapes.Control,
+        modifier = modifier.heightIn(min = 48.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant, disabledContentColor = PocketMindPalette.InkMuted,
+        ),
+        elevation = null,
+    ) { Text(text, style = MaterialTheme.typography.labelLarge) }
+}
+
+/** Secondary button: white, hairline border, ink text. */
+@Composable
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    OutlinedButton(
+        onClick = onClick, enabled = enabled, shape = PocketShapes.Control,
+        modifier = modifier.heightIn(min = 48.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    ) { Text(text, style = MaterialTheme.typography.labelLarge) }
+}
+
+/** Quiet text button with a 44dp touch target. */
+@Composable
+fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    TextButton(
+        onClick = onClick, enabled = enabled, shape = PocketShapes.Control,
+        modifier = modifier.heightIn(min = 44.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
+    ) { Text(text, style = MaterialTheme.typography.labelLarge) }
+}
+
+/** Screen header: serif title, optional muted mono subtitle and trailing action, hairline below. */
+@Composable
+fun ScreenHeader(title: String, subtitle: String? = null, trailing: (@Composable () -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                if (subtitle != null) Text(subtitle, style = MetricTextStyle.copy(fontSize = 11.sp), color = PocketMindPalette.InkMuted)
+            }
+            trailing?.invoke()
         }
-    } else {
-        Surface(shape = shape, color = MaterialTheme.colorScheme.primaryContainer, modifier = modifier) {
-            Text(text, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-        }
+        Hairline()
     }
 }
 
@@ -78,15 +149,15 @@ fun IconTile(icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Mo
 fun KeyValueRow(key: String, value: String, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(key, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = MetricTextStyle.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
 /** Progress bar with an optional fraction (null = indeterminate). */
 @Composable
 fun ProgressLine(fraction: Float?, modifier: Modifier = Modifier) {
-    if (fraction == null) LinearProgressIndicator(modifier.fillMaxWidth(), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
-    else LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = modifier.fillMaxWidth(), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+    if (fraction == null) LinearProgressIndicator(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.outlineVariant, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+    else LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.outlineVariant, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
 }
 
 /** Yes/no confirmation, e.g. before deleting a document or model. */
@@ -96,8 +167,10 @@ fun ConfirmDialog(title: String, body: String, confirmLabel: String, onConfirm: 
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(body) },
-        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { QuietButton(confirmLabel, onClick = { onConfirm(); onDismiss() }) },
+        dismissButton = { QuietButton("Cancel", onClick = onDismiss) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
     )
 }
 
