@@ -8,15 +8,20 @@ import com.akash.pocketmind.inferencetesting.InMemoryModelRepository
 import com.akash.pocketmind.platform.FileOps
 import com.akash.pocketmind.platform.Sha256
 import com.akash.pocketmind.platform.StorageInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemTemporaryDirectory
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ModelDownloaderTest {
@@ -65,6 +70,18 @@ class ModelDownloaderTest {
         assertEquals(ModelState.READY, repo.get("m")!!.state)
         assertEquals("$dir/m.gguf", repo.get("m")!!.localPath)
         assertFalse(FileOps.exists("$dir/m.gguf.part"))
+    }
+
+    @Test
+    fun download_runsBlockingWorkOnIoDispatcher() = runTest {
+        var seen: ContinuationInterceptor? = null
+        val server = FakeServer()
+        val spy = DownloadTransport { url, from ->
+            seen = currentCoroutineContext()[ContinuationInterceptor]
+            server.open(url, from)
+        }
+        assertIs<DownloadOutcome.Installed>(downloader(spy).download(entry))
+        assertSame(Dispatchers.IO, seen)
     }
 
     @Test

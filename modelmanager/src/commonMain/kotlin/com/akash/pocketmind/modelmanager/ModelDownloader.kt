@@ -6,8 +6,11 @@ import com.akash.pocketmind.coremodel.ModelRepository
 import com.akash.pocketmind.coremodel.ModelState
 import com.akash.pocketmind.platform.FileOps
 import com.akash.pocketmind.platform.StorageInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -47,7 +50,11 @@ class ModelDownloader(
     private val storage: StorageInfo,
     private val modelsDir: String,
 ) {
-    suspend fun download(entry: CatalogEntry, onProgress: (Long) -> Unit = {}): DownloadOutcome {
+    /** Blocking reads, file writes and hashing, so the whole download runs on [Dispatchers.IO], not the CPU-sized Default pool. */
+    suspend fun download(entry: CatalogEntry, onProgress: (Long) -> Unit = {}): DownloadOutcome =
+        withContext(Dispatchers.IO) { downloadBlocking(entry, onProgress) }
+
+    private suspend fun downloadBlocking(entry: CatalogEntry, onProgress: (Long) -> Unit): DownloadOutcome {
         FileOps.createDirectories(modelsDir)
         val part = "$modelsDir/${entry.fileName}.part"
         var have = if (FileOps.exists(part)) FileOps.size(part) else 0L

@@ -16,6 +16,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
@@ -25,9 +27,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     private val downloader: ModelDownloader by inject()
 
     override suspend fun doWork(): Result {
+
         val id = inputData.getString(KEY_MODEL_ID) ?: return Result.failure()
         val entry = ModelCatalog.get(id) ?: return Result.failure()
         runCatching { setForeground(foregroundInfo(entry.displayName, 0)) }
+
         val outcome = downloader.download(entry) { bytes ->
             val pct = (bytes * 100 / entry.sizeBytes).toInt()
             runCatching { setForegroundAsync(foregroundInfo(entry.displayName, pct)) }
