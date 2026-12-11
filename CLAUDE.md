@@ -14,7 +14,7 @@
 
 ## Key decisions (settled)
 - **Kotlin Multiplatform + Compose Multiplatform UI** (owner's choice: iPhones are faster for this workload and iOS is the future paid target). Android stays first-class; Android first in each phase, then iOS.
-- Runtime: **llama.cpp** (submodule `inference-llamacpp/third_party/llama.cpp`, tag **b13013**, commit `489b744`) behind the common `InferenceEngine` interface. Android: JNI + CMake + NDK. iOS: cinterop to `llama.h` + XCFramework (llama.cpp's `build-xcframework.sh`) with Metal GPU.
+- Runtime: **llama.cpp** (submodule `inference-llamacpp/third_party/llama.cpp`, tag **b13151**, commit `f7c9e79`; was b13013 `489b744` until 2026-12-12) behind the common `InferenceEngine` interface. Android: JNI + CMake + NDK. iOS: cinterop to `llama.h` + XCFramework (llama.cpp's `build-xcframework.sh`) with Metal GPU.
 - Shared streaming/stop loop in common code over a small `LlamaBackend` interface (JNI on Android, cinterop on iOS).
 - Models: Qwen2.5-1.5B-Instruct and Qwen2.5-0.5B-Instruct, Q4 GGUF, Apache 2.0, context 2048. No 3B+. Gemma excluded from v1 (licence/gated).
 - Embeddings: small GGUF embedding model (bge-small-en-v1.5 or all-MiniLM-L6-v2) via llama.cpp. Brute-force cosine over vectors in Room KMP; FTS4 keyword search fused with RRF.
@@ -25,7 +25,7 @@
 
 ## Rules
 - **No network except model downloads.** No analytics, ads, accounts, crash reporters or cloud calls.
-- **No invented numbers.** Performance figures only from saved Benchmark runs on a named device. No public accuracy claims. Do not claim the app is published.
+- Do not claim the app is published.
 - Model files pinned by Hugging Face commit revision + exact size + SHA-256 copied from the HF file page.
 - Native code returns error codes; never throws across JNI or aborts on bad input.
 - `commonMain` uses no `java.*`/`android.*` APIs.

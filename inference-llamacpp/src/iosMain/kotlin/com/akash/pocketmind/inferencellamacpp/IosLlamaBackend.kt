@@ -43,6 +43,8 @@ import com.akash.pocketmind.llama.llama_sampler_chain_init
 import com.akash.pocketmind.llama.llama_sampler_free
 import com.akash.pocketmind.llama.llama_sampler_init_dist
 import com.akash.pocketmind.llama.llama_sampler_init_greedy
+import com.akash.pocketmind.llama.llama_sampler_init_penalties
+import com.akash.pocketmind.llama.llama_sampler_init_top_k
 import com.akash.pocketmind.llama.llama_sampler_init_temp
 import com.akash.pocketmind.llama.llama_sampler_init_top_p
 import com.akash.pocketmind.llama.llama_sampler_sample
@@ -51,6 +53,7 @@ import com.akash.pocketmind.llama.llama_tokenVar
 import com.akash.pocketmind.llama.llama_tokenize
 import cnames.structs.llama_vocab
 import com.akash.pocketmind.llama.llama_vocab_is_eog
+import com.akash.pocketmind.llama.llama_vocab_n_tokens
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.addressOf

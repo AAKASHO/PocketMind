@@ -76,7 +76,7 @@ Status: design v2 (Kotlin Multiplatform), 2026-12-07. Replaces the Android-only 
 | MediaPipe LLM Inference / LiteRT-LM | Easy APIs, but narrower model list, less control, less to show. Possible second `InferenceEngine` later. |
 | Core ML (iOS) / ONNX Runtime | Platform-specific model conversion or heavier toolchains. Not worth it in v1. |
 
-**Decision:** llama.cpp pinned to release tag **b13013** (git submodule), behind the Kotlin `InferenceEngine` interface in common code. Two implementations: `androidMain` (JNI + CMake + NDK) and `iosMain` (cinterop to `llama.h` + XCFramework with Metal).
+**Decision:** llama.cpp pinned to release tag **b13151** (git submodule; b13013 until 2026-12-12), behind the Kotlin `InferenceEngine` interface in common code. Two implementations: `androidMain` (JNI + CMake + NDK) and `iosMain` (cinterop to `llama.h` + XCFramework with Metal).
 
 ### 3.3 Chat model
 

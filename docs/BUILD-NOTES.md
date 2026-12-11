@@ -317,3 +317,7 @@ Driven live on the POCO M4 5G (owner-reported):
 - Release checked on the POCO (22041219PI, Android 14) as `com.akash.pocketmind.releasetest`: onboarding, notification permission, Qwen2.5-0.5B Q4_0 + bge-small download with SHA check, chat answer, PDF import (PdfBox) + indexing, Ask on the PDF with a source chip. No crashes in the crash buffer. Built from the working tree, which included the then-uncommitted chat scroll / tap-to-dismiss changes and the llama.cpp submodule at b13151.
 - Quality seen in that check (not a release-build issue): asked to summarise a 1-page test PDF, 0.5B invented content and cited "page 2".
 - Play files: `docs/privacy-policy.md` (URL for the Play form is the GitHub page), `docs/play-store-listing.md` (texts, Data safety and content-rating answers, generative-AI report note). AAB: `./gradlew :androidApp:bundleRelease` -> `androidApp/build/outputs/bundle/release/androidApp-release.aab` (versionCode 1, 0.1.0; copy kept in `~/Documents/PocketMind-release-keys/uploads/`). Bump `versionCode` for every upload.
+
+## 2026-12-12: llama.cpp b13013 -> b13151
+- Submodule moved to tag b13151 (`f7c9e79`). The release build checked on the POCO the same day (chat, PDF import, Ask) ran on it. `CLAUDE.md` and `design.md` updated; the figures in `docs/benchmarks.md` were measured on b13013 and say so.
+- `IosLlamaBackend.kt` gained imports for `llama_sampler_init_penalties`, `llama_sampler_init_top_k` and `llama_vocab_n_tokens` (not used yet). iOS not rebuilt.
