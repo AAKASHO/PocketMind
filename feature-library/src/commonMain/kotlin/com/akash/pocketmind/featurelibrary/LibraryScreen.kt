@@ -345,7 +345,7 @@ fun NoteEditorScreen(
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onCancel, modifier = Modifier.size(44.dp)) { Icon(PocketIcons.ArrowLeft, "Back", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             Text(
-                if (existing == null) "Not saved yet" else "Saved · ${existing.chunkCount} ${if (existing.chunkCount == 1) "chunk" else "chunks"}",
+                if (existing == null) "Not saved yet" else "Saved locally · ${existing.chunkCount} ${if (existing.chunkCount == 1) "chunk" else "chunks"}",
                 style = MetricTextStyle.copy(fontSize = 11.sp), color = PocketMindPalette.InkMuted, maxLines = 1, modifier = Modifier.weight(1f),
             )
             if (existing != null) QuietButton("Index preview", onClick = { showIndex = true })

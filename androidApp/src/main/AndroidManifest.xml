@@ -4,6 +4,8 @@
     <!-- Network: model downloads only (declared by :modelmanager). No analytics, ads or accounts. -->
 
     <application
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:name=".PocketMindApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

@@ -54,7 +54,7 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    Chat("Ask", PocketIcons.Chat), Library("Library", PocketIcons.Folder), Models("Models", PocketIcons.Cpu),
+    Chat("Chat", PocketIcons.Chat), Library("Library", PocketIcons.Folder), Models("Models", PocketIcons.Cpu),
     Benchmark("Bench", PocketIcons.Clock), Settings("Settings", PocketIcons.Sliders)
 }
 
