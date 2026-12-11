@@ -1,6 +1,8 @@
 package com.akash.pocketmind.sharedapp
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -81,6 +83,7 @@ fun App() {
         // The note editor is full screen: the design hides the bottom bar there.
         var fullScreen by remember { mutableStateOf(false) }
         val reporter = koinInject<ReportSender>()
+        val chatListState = androidx.compose.foundation.lazy.rememberLazyListState()
         val chatViewModel: com.akash.pocketmind.featurechat.ChatViewModel = koinViewModel()
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -92,10 +95,17 @@ fun App() {
             // Scaffold's bottomBar padding, so ChatScreen's imePadding() adds only the part of the
             // keyboard that extends past it. Without this the input floats a nav-bar-height gap
             // above the keyboard.
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            // Tapping anywhere that isn't a control (taps on buttons/fields are consumed first) drops
+            // focus, which also collapses the keyboard.
+            val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+            Box(
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                    .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
+            ) {
                 when (tab) {
                     Tab.Chat -> ChatScreen(
                         viewModel = chatViewModel,
+                        listState = chatListState,
                         onOpenModels = { tab = Tab.Models },
                         onReportAnswer = { q, a ->
                             reporter.draftEmail(

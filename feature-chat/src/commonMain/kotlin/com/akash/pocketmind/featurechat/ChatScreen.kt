@@ -46,6 +46,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,6 +105,13 @@ private fun shortenSourceTitle(title: String?, maxChars: Int = 22): String {
     return if (clean.length <= maxChars) clean else clean.take(maxChars).trimEnd() + "…"
 }
 
+/** True when the last item's end is within ~96px of the viewport end (or the list is empty). */
+private fun nearBottom(state: androidx.compose.foundation.lazy.LazyListState): Boolean {
+    val info = state.layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull() ?: return true
+    return last.index == info.totalItemsCount - 1 && last.offset + last.size - info.viewportEndOffset <= 96
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
@@ -110,6 +119,8 @@ fun ChatScreen(
     onOpenModels: () -> Unit,
     onReportAnswer: (question: String, answer: String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Hoisted by the caller so the scroll position survives switching tabs. */
+    listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
@@ -117,9 +128,33 @@ fun ChatScreen(
     val conversations by viewModel.conversationList.collectAsStateWithLifecycle()
     var openSource by remember { mutableStateOf<SourcePassage?>(null) }
     var showHistory by remember { mutableStateOf(false) }
-    val listState = rememberLazyListState()
+    var firstRun by remember { mutableStateOf(true) }
+    // Follow the live answer only while the user is at the bottom; scrolling up to read stops it.
+    var follow by remember { mutableStateOf(listState.layoutInfo.totalItemsCount == 0 || !listState.canScrollForward) }
+    // Also resume when a fling settles near the bottom.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling -> if (!scrolling && nearBottom(listState)) follow = true }
+    }
+    val followConnection = remember(listState) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                // Finger moving down = reading earlier text: stop following immediately.
+                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y > 0f) follow = false
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.SideEffect && nearBottom(listState)) follow = true
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    val lastIsUser = messages.lastOrNull()?.role == Role.User
+    LaunchedEffect(messages.size) { if (lastIsUser) follow = true }
 
     LaunchedEffect(messages.size, state.live?.text?.length) {
+        // Coming back to the tab with a retained list state: keep the user's position.
+        if (firstRun) { firstRun = false; if (listState.layoutInfo.totalItemsCount > 0) return@LaunchedEffect }
+        if (!follow) return@LaunchedEffect
         val count = messages.size + (if (state.live != null) 1 else 0)
         // Int.MAX_VALUE offset clamps to the very end of a tall last item, so its tail is never clipped.
         if (count > 0) listState.scrollToItem(count - 1, Int.MAX_VALUE)
@@ -143,7 +178,7 @@ fun ChatScreen(
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().nestedScroll(followConnection),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
