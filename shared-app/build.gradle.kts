@@ -6,6 +6,8 @@ kotlin {
             it.binaries.framework {
                 baseName = "PocketMindKit"
                 isStatic = true
+                // Swift implements platform.LiveProgress (Live Activity bridge), so its types must be visible.
+                export(project(":platform"))
             }
         }
     }

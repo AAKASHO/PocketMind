@@ -54,6 +54,8 @@ fun androidModule(context: Context) = module {
     single<TextExtractor> { PdfBoxTextExtractor(app) }
     single<DocumentImporter> { AndroidDocumentImporter(app) }
     single<IngestScheduler> { WorkManagerIngestScheduler(app) }
+    // Android already shows download progress via WorkManager notifications.
+    single<com.akash.pocketmind.platform.LiveProgress> { com.akash.pocketmind.platform.NoOpLiveProgress }
     single<StorageInfo> { AndroidStorageInfo() }
     single<MemoryInfo> { AndroidMemoryInfo(app) }
     single<MemoryPressureMonitor> { AndroidMemoryPressureMonitor(app) }

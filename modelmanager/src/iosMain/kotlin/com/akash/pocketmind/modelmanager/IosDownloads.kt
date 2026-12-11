@@ -8,7 +8,9 @@ import com.akash.pocketmind.platform.FileOps
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.akash.pocketmind.coremodel.CatalogEntry
 import platform.Foundation.NSData
 import platform.Foundation.dataWithContentsOfFile
 import platform.Foundation.NSError
@@ -17,6 +19,7 @@ import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSMutableURLRequest
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLErrorCancelled
 import platform.Foundation.NSURLSession
 import platform.Foundation.NSURLSessionConfiguration
 import platform.Foundation.NSURLSessionDownloadDelegateProtocol
@@ -39,15 +42,25 @@ class IosDownloadScheduler(
 ) : ModelDownloadScheduler {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val delegate = Delegate()
-    private var wifiOnly = true
-    private val session: NSURLSession by lazy { makeSession() }
+    /**
+     * NSURLSession fixes cellular access when the session is created, and tasks keep it. So there is
+     * one background session per rule; changing the "Wi-Fi only" setting then simply starts the task
+     * in the other session (from its resume data) instead of being silently ignored.
+     */
+    private val wifiSession: NSURLSession by lazy { makeSession(SESSION_ID_WIFI, cellular = false) }
+    private val anySession: NSURLSession by lazy { makeSession(SESSION_ID_ANY, cellular = true) }
+
+    init {
+        // Re-attach to downloads iOS kept running (or finished) while the app was not running.
+        wifiSession; anySession
+    }
 
     /** Called by the app delegate's handleEventsForBackgroundURLSession completion handler. */
     var backgroundCompletion: (() -> Unit)? = null
 
-    private fun makeSession(): NSURLSession {
-        val config = NSURLSessionConfiguration.backgroundSessionConfigurationWithIdentifier(SESSION_ID).apply {
-            allowsCellularAccess = !wifiOnly
+    private fun makeSession(id: String, cellular: Boolean): NSURLSession {
+        val config = NSURLSessionConfiguration.backgroundSessionConfigurationWithIdentifier(id).apply {
+            allowsCellularAccess = cellular
             sessionSendsLaunchEvents = true
             discretionary = false
         }
@@ -55,30 +68,55 @@ class IosDownloadScheduler(
     }
 
     override fun enqueue(modelId: String, wifiOnly: Boolean) {
-        this.wifiOnly = wifiOnly
         val entry = ModelCatalog.get(modelId) ?: return
         FileOps.createDirectories(modelsDir)
+        val target = if (wifiOnly) wifiSession else anySession
+        val other = if (wifiOnly) anySession else wifiSession
+        // A task already running under the other rule (e.g. started with Wi-Fi only, now turned off)
+        // is stopped with resume data and restarted in the right session.
+        other.getAllTasksWithCompletionHandler { tasks ->
+            val stale = tasks?.filterIsInstance<NSURLSessionDownloadTask>()?.filter { it.taskDescription == modelId }.orEmpty()
+            if (stale.isEmpty()) {
+                start(target, entry, modelId)
+            } else {
+                stale.forEachIndexed { i, task ->
+                    task.cancelByProducingResumeData { data ->
+                        if (i == 0) {
+                            data?.writeToFile(resumeDataPath(modelId), atomically = true)
+                            start(target, entry, modelId)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun start(session: NSURLSession, entry: CatalogEntry, modelId: String) {
+        val url = entry.url
+        // After any PAUSED written by the cancelled task's callback, which iOS delivers around now.
+        scope.launch { delay(300); repository.upsert(entry.toInstalled(ModelState.DOWNLOADING, 0)) }
         val resumePath = resumeDataPath(modelId)
         val task: NSURLSessionDownloadTask = if (FileOps.exists(resumePath)) {
             val data = NSData.dataWithContentsOfFile(resumePath)
             FileOps.delete(resumePath)
-            if (data != null) session.downloadTaskWithResumeData(data) else newTask(entry.url)
-        } else newTask(entry.url)
+            if (data != null) session.downloadTaskWithResumeData(data) else newTask(session, url)
+        } else newTask(session, url)
         task.taskDescription = modelId
-        scope.launch { repository.upsert(entry.toInstalled(ModelState.DOWNLOADING, 0)) }
         task.resume()
     }
 
-    private fun newTask(url: String): NSURLSessionDownloadTask {
+    private fun newTask(session: NSURLSession, url: String): NSURLSessionDownloadTask {
         val request = NSMutableURLRequest.requestWithURL(NSURL.URLWithString(url)!!)
         request.setValue("PocketMind", forHTTPHeaderField = "User-Agent")
         return session.downloadTaskWithRequest(request)
     }
 
     override fun cancel(modelId: String) {
-        session.getAllTasksWithCompletionHandler { tasks ->
-            tasks?.filterIsInstance<NSURLSessionDownloadTask>()?.filter { it.taskDescription == modelId }?.forEach { task ->
-                task.cancelByProducingResumeData { data -> data?.writeToFile(resumeDataPath(modelId), atomically = true) }
+        listOf(wifiSession, anySession).forEach { session ->
+            session.getAllTasksWithCompletionHandler { tasks ->
+                tasks?.filterIsInstance<NSURLSessionDownloadTask>()?.filter { it.taskDescription == modelId }?.forEach { task ->
+                    task.cancelByProducingResumeData { data -> data?.writeToFile(resumeDataPath(modelId), atomically = true) }
+                }
             }
         }
     }
@@ -121,7 +159,9 @@ class IosDownloadScheduler(
             val error = didCompleteWithError ?: return
             val id = task.taskDescription ?: return
             val resume = error.userInfo[NSURLSessionDownloadTaskResumeData] as? NSData
-            resume?.writeToFile(resumeDataPath(id), atomically = true)
+            // A cancel writes its own resume data (cancelByProducingResumeData); writing it again here
+            // would leave a stale file that a later restart would pick up.
+            if (error.code != NSURLErrorCancelled) resume?.writeToFile(resumeDataPath(id), atomically = true)
             scope.launch {
                 repository.get(id)?.let {
                     repository.upsert(it.copy(state = ModelState.PAUSED, errorMessage = error.localizedDescription))
@@ -136,6 +176,7 @@ class IosDownloadScheduler(
     }
 
     companion object {
-        const val SESSION_ID = "com.akash.pocketmind.models"
+        const val SESSION_ID_WIFI = "com.akash.pocketmind.models.wifi"
+        const val SESSION_ID_ANY = "com.akash.pocketmind.models.any"
     }
 }

@@ -11,6 +11,7 @@ targets:
     platform: iOS
     sources:
       - iosApp
+      - Shared
     info:
       # XcodeGen owns and regenerates this file from these properties every `generate` run
       # (it was silently clobbering our hand-written Info.plist and dropping every key below,
@@ -27,6 +28,8 @@ targets:
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [com.akash.pocketmind.indexing]
         UISupportsDocumentBrowser: false
+        # Live Activities / Dynamic Island progress for model downloads and document imports.
+        NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
@@ -40,6 +43,8 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         CODE_SIGN_STYLE: Automatic
     dependencies:
+      - target: PocketMindWidgets
+        embed: true
       # llama.cpp's xcframework wraps everything as one dynamic framework (even though the
       # internal static libs are built with BUILD_SHARED_LIBS=OFF), so it must be embedded in
       # the app bundle or the app crashes at launch with "Library not loaded: llama.framework".
@@ -53,3 +58,28 @@ targets:
           # Gradle 8.13 needs a JDK <= 21; the system/Xcode shell's default JDK is too new.
           export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
           ./gradlew -Ppocketmind.ios=true :shared-app:embedAndSignAppleFrameworkForXcode
+  PocketMindWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - Shared
+      # Same variable fonts as the Compose UI (Fraunces, Plus Jakarta Sans, JetBrains Mono).
+      - path: ../core-designsystem/src/commonMain/composeResources/font
+        buildPhase: resources
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: PocketMind
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UIAppFonts: [fraunces.ttf, plus_jakarta_sans.ttf, jetbrains_mono.ttf]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.akash.pocketmind.widgets
+        DEVELOPMENT_TEAM: QQ36RY3V7V
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"

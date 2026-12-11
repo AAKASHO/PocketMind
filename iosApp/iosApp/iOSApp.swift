@@ -8,7 +8,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        IosEntryKt.startPocketMind()
+        IosEntryKt.startPocketMind(liveProgress: LiveActivityBridge.shared)
         // Finish document indexing when iOS gives the app background time.
         BGTaskScheduler.shared.register(forTaskWithIdentifier: AppDelegate.indexingTask, using: nil) { task in
             IosEntryKt.resumePendingIndexing()
@@ -39,7 +39,7 @@ struct iOSApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView().ignoresSafeArea(.keyboard)
+            ContentView().ignoresSafeArea()
         }
     }
 }

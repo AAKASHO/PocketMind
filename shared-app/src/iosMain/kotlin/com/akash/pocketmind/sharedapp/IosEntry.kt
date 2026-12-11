@@ -28,6 +28,7 @@ import com.akash.pocketmind.platform.IosReportSender
 import com.akash.pocketmind.platform.IosSharer
 import com.akash.pocketmind.platform.IosStorageInfo
 import com.akash.pocketmind.platform.IosThermalInfo
+import com.akash.pocketmind.platform.LiveProgress
 import com.akash.pocketmind.platform.MemoryInfo
 import com.akash.pocketmind.platform.MemoryPressureMonitor
 import com.akash.pocketmind.platform.MemorySampler
@@ -39,7 +40,10 @@ import com.akash.pocketmind.coremodel.DocumentRepository
 import com.akash.pocketmind.coremodel.DocumentStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
@@ -47,7 +51,8 @@ import org.koin.mp.KoinPlatform
 import platform.Foundation.NSLog
 import platform.UIKit.UIViewController
 
-private val iosModule = module {
+private fun iosModule(liveProgress: LiveProgress) = module {
+    single<LiveProgress> { liveProgress }
     single<AppPaths> { IosAppPaths() }
     single<PocketMindDatabase> { iosDatabase(get<AppPaths>().databasePath) }
     single<LlamaBackend> { IosLlamaBackend() }
@@ -74,9 +79,13 @@ private val iosModule = module {
     }
 }
 
-/** Called once from iOSApp.swift (`MainViewControllerKt.startPocketMind()`). */
-fun startPocketMind() {
-    startKoin { modules(iosModule, commonModule) }
+/**
+ * Called once from iOSApp.swift. [liveProgress] is the Swift ActivityKit bridge (Live Activity /
+ * Dynamic Island); the tracker feeds it model-download and document-import progress.
+ */
+fun startPocketMind(liveProgress: LiveProgress) {
+    startKoin { modules(iosModule(liveProgress), commonModule) }
+    startLiveProgress()
     // Finish indexing left over from the last session (iOS has no WorkManager).
     resumePendingIndexing()
     if (platform.Foundation.NSProcessInfo.processInfo.arguments.contains("--run-smoke-test")) {
@@ -102,3 +111,18 @@ fun handleBackgroundDownloadEvents(completion: () -> Unit) {
 
 /** The Compose UI inside a UIViewController, shown by ContentView.swift. */
 fun MainViewController(): UIViewController = ComposeUIViewController { App() }
+
+private fun startLiveProgress() {
+    val koin = KoinPlatform.getKoin()
+    val tracker = LiveProgressTracker(
+        models = koin.get<com.akash.pocketmind.coremodel.ModelRepository>().observeAll(),
+        documents = koin.get<DocumentRepository>().observeAll(),
+        modelName = { id -> com.akash.pocketmind.modelmanager.ModelCatalog.get(id)?.displayName ?: id },
+        waitingForWifi = combine(
+            koin.get<ConnectivityMonitor>().isUnmetered,
+            koin.get<com.akash.pocketmind.coremodel.SettingsRepository>().settings.map { it.wifiOnlyDownloads },
+        ) { onWifi, wifiOnly -> wifiOnly && !onWifi }.distinctUntilChanged(),
+        live = koin.get<LiveProgress>(),
+    )
+    CoroutineScope(Dispatchers.Default).launch { tracker.run() }
+}
