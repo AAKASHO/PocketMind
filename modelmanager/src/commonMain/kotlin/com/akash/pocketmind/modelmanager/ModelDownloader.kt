@@ -52,7 +52,7 @@ class ModelDownloader(
 ) {
     /** Blocking reads, file writes and hashing, so the whole download runs on [Dispatchers.IO], not the CPU-sized Default pool. */
     suspend fun download(entry: CatalogEntry, onProgress: (Long) -> Unit = {}): DownloadOutcome =
-        withContext(Dispatchers.IO) { downloadBlocking(entry, onProgress) }
+        withContext(Dispatchers.IO) {  return@withContext downloadBlocking(entry, onProgress) }
 
     private suspend fun downloadBlocking(entry: CatalogEntry, onProgress: (Long) -> Unit): DownloadOutcome {
         FileOps.createDirectories(modelsDir)
