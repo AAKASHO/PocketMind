@@ -39,4 +39,4 @@ PocketMind is not directed at children under 13.
 If this policy changes, the new version will be published at this address with a new date.
 
 ## Contact
-Questions: [SUPPORT EMAIL]
+Questions: akashkumarprasad048@gmail.com

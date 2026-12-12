@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+  <rect width="1024" height="500" fill="#9A4A32"/>
+  <g transform="translate(40 80) scale(5)" fill="none" stroke="#FFFFFF" stroke-linejoin="round">
+    <path stroke-width="3.2" d="M17,20C17,18.3431 18.3431,17 20,17H44C45.6569,17 47,18.3431 47,20V34.5C47,42.5081 40.5081,49 32.5,49H31.5C23.4919,49 17,42.5081 17,34.5V20Z"/>
+    <path stroke-width="2.4" stroke-opacity="0.45" stroke-linecap="round" d="M17.5,24.5H46.5"/>
+    <path fill="#FFFFFF" stroke="none" d="M32,29.2L34.7,34.1L39.6,36.8L34.7,39.5L32,44.4L29.3,39.5L24.4,36.8L29.3,34.1L32,29.2Z"/>
+  </g>
+  <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" fill="#FFFFFF">
+    <text x="330" y="235" font-size="88" font-weight="700">PocketMind</text>
+    <text x="334" y="296" font-size="36" opacity="0.95">Private AI that runs fully offline</text>
+    <text x="334" y="352" font-size="27" opacity="0.75">Chat · Summarise · Ask your PDFs</text>
+  </g>
+</svg>

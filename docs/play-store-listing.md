@@ -8,13 +8,19 @@ Copy these into Play Console. Character limits are Google's.
 - **App or game:** App · **Free or paid:** Free
 - **Category:** Productivity
 - **Tags:** AI assistant, Productivity, Notes
-- **Contact email:** (your support email; Play shows it publicly)
+- **Contact email:** akashkumarprasad048@gmail.com (Play shows it publicly)
 - **Privacy policy URL:** https://github.com/AAKASHO/PocketMind/blob/main/docs/privacy-policy.md
+
+### Verified build facts (from androidApp/build.gradle.kts)
+- **Package name:** `com.akash.pocketmind` (locked once the first release is uploaded — cannot be changed later)
+- **Version:** versionName `0.1.0`, versionCode `1`
+- **Min Android:** API 28 (Android 9), 64-bit · **Target:** API 36
 
 ## Short description (max 80)
 ```
-Private AI assistant that runs fully on your phone. Chat, summarise, ask your PDFs.
+A private AI assistant that runs fully offline. Chat, summarise, ask your PDFs.
 ```
+(79 chars. The previous version was 83 and would be rejected.)
 
 ## Full description (max 4000)
 ```
@@ -48,6 +54,18 @@ GOOD TO KNOW
 ```
 
 ## Graphics (upload in Store listing)
+Ready-made files are in `docs/store-assets/` (made 2026-12-12 from the debug build on the phone):
+- `icon-512.png` (512 × 512) · `feature-graphic-1024x500.png` (1024 × 500)
+- `screenshots/01…06-*.png` (each 1080 × 1920, 9:16): chat home, answer with citation, answer with
+  source chips, library, models, benchmark. Upload in that order.
+- `screenshots-captioned/01…06-*.png` are the same six on a terracotta background with a one-line
+  caption (1080 × 1920). Upload these in place of the plain ones, or mix. Captions: "Private AI that
+  runs on your phone", "Ask your documents, get cited answers", "See which file each answer came
+  from", "Import PDFs and write notes", "Download once, then work fully offline", "Test how fast it
+  runs on your device".
+- `src/*.svg` are the editable sources for the icon and feature graphic.
+The notes below are the specs, for reference.
+
 - **App icon:** 512 × 512 PNG, 32-bit, no transparency. Export from the app icon source.
 - **Feature graphic:** 1024 × 500 PNG/JPG, no transparency.
 - **Phone screenshots:** 2–8, PNG/JPG, 16:9 or 9:16, each side 320–3840 px. Take on the phone
